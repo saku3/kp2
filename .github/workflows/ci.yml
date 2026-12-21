@@ -36,6 +36,7 @@ jobs:
         run: |
           npm ci
           npx tsc --noEmit
+          npm run lint
           npx vite build
 
       - name: Rust
