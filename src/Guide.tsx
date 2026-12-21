@@ -205,6 +205,8 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
  */
 function Placeholder({ name, value, scope }: { name: string; value: string; scope: string }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // Declared before the early return below: hooks must run in the same order on every render.
+  const inputRef = useRef<HTMLInputElement>(null);
   const stop = (e: SyntheticEvent) => e.stopPropagation(); // keep double-click-to-run out of it
   if (draft === null) {
     return (
@@ -226,7 +228,6 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
       </span>
     );
   }
-  const inputRef = useRef<HTMLInputElement>(null);
   const commit = (byEnter = false) => {
     const block = inputRef.current?.closest('.code-block');
     setVar(scope, name, draft.trim());
