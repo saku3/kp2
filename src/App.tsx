@@ -39,10 +39,14 @@ export function App() {
 
   const run = useCallback((cmd: string) => {
     const t = terminalRef.current;
-    if (!t) return;
+    if (!t) return null;
+    const id = t.markRun(); // before sending, so the mark is on the prompt the command is typed after
     t.send(`${cmd}\n`);
     t.focus();
+    return id;
   }, []);
+
+  const runOutput = useCallback((id: number) => terminalRef.current?.runOutput(id) ?? null, []);
 
   let markdown: string;
   if (docName && docName in docs.contents) markdown = docs.contents[docName];
@@ -65,7 +69,7 @@ export function App() {
           initial={0.45}
           top={
             <section className="pane pane-guide" ref={guideRef}>
-              <Guide markdown={markdown} docName={docName} names={docs.names} varsScope={JSON.stringify([docs.label, docName ?? ''])} onNavigate={selectDoc} resolveAsset={assetUrl} onInsert={insert} onRun={run} />
+              <Guide markdown={markdown} docName={docName} names={docs.names} varsScope={JSON.stringify([docs.label, docName ?? ''])} onNavigate={selectDoc} resolveAsset={assetUrl} onInsert={insert} onRun={run} runOutput={runOutput} />
             </section>
           }
           bottom={

@@ -21,7 +21,10 @@ interface Props {
   /** URL for a file in the folder (relative path), used for images; see assetUrl in docs.ts. */
   resolveAsset: (name: string) => Promise<string>;
   onInsert: (command: string) => void;
-  onRun: (command: string) => void;
+  /** Type the command and press Enter. Returns an id for runOutput, or null if the Run is not tracked. */
+  onRun: (command: string) => number | null;
+  /** The terminal text of a Run, from its prompt up to the next Run; null if it is no longer there. */
+  runOutput: (id: number) => string | null;
 }
 
 /**
@@ -77,11 +80,12 @@ const GuideContext = createContext<GuideContextValue>({
   onNavigate: () => {},
   resolveAsset: (name) => Promise.resolve(name),
   onInsert: () => {},
-  onRun: () => {},
+  onRun: () => null,
+  runOutput: () => null,
 });
 
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
-  const { onInsert, onRun, varsScope } = useContext(GuideContext);
+  const { onInsert, onRun, runOutput, varsScope } = useContext(GuideContext);
   const runnable = RUNNABLE.has(lang);
   const values = useVars(varsScope);
   const segments = useMemo(() => splitPlaceholders(code.replace(/\n$/, '')), [code]);
@@ -100,6 +104,31 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const copy = () => {
     void navigator.clipboard.writeText(command).then(() => setCopied(true));
   };
+  // The latest Run of this block, for "Copy output". Lost when the document is switched.
+  const [runId, setRunId] = useState<number | null>(null);
+  const [outputState, setOutputState] = useState<'idle' | 'copied' | 'gone' | 'failed'>('idle');
+  useEffect(() => {
+    if (outputState === 'idle') return;
+    const t = setTimeout(() => setOutputState('idle'), 1500);
+    return () => clearTimeout(t);
+  }, [outputState]);
+  const runCommand = () => {
+    setRunId(onRun(command));
+    setOutputState('idle');
+  };
+  const copyOutput = () => {
+    if (runId === null) return;
+    const text = runOutput(runId);
+    if (text === null) {
+      setOutputState('gone');
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => setOutputState('copied'),
+      () => setOutputState('failed'),
+    );
+  };
+  const outputLabel = { idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[outputState];
   return (
     <div className={`code-block${runnable ? ' runnable' : ''}`}>
       <div className="code-block-bar">
@@ -122,10 +151,20 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
                 className="btn-run"
                 title={blocked ? blockedTitle : 'Type into terminal and press Enter'}
                 disabled={blocked}
-                onClick={() => onRun(command)}
+                onClick={runCommand}
               >
                 Run
               </button>
+              {runId !== null && (
+                <button
+                  className="btn-copy-output"
+                  title="Copy the terminal text of this block's last Run, from its prompt up to the next Run"
+                  onClick={copyOutput}
+                  aria-live="polite"
+                >
+                  {outputLabel}
+                </button>
+              )}
             </>
           )}
         </span>
@@ -136,7 +175,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
           runnable && !blocked
             ? () => {
                 window.getSelection()?.removeAllRanges(); // a double-click also selects a word; drop that
-                onRun(command);
+                runCommand();
               }
             : undefined
         }
@@ -322,9 +361,9 @@ const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : default
 
 const remarkPlugins = [remarkGfm, remarkBr, remarkAlert];
 
-export function Guide({ markdown, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun }: Props) {
+export function Guide({ markdown, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }: Props) {
   return (
-    <GuideContext.Provider value={{ docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun }}>
+    <GuideContext.Provider value={{ docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }}>
       <article className="guide">
         <Markdown remarkPlugins={remarkPlugins} urlTransform={urlTransform} components={components}>
           {markdown}
