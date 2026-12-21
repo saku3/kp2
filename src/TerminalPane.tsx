@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Terminal } from '@xterm/xterm';
+import { Terminal, type IBuffer, type IMarker } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { TerminalClient, type TerminalStatus } from './terminal';
@@ -8,6 +8,17 @@ export interface TerminalHandle {
   /** Write text to the PTY as if typed. */
   send(text: string): void;
   focus(): void;
+  /**
+   * Mark where a Run starts: the line the cursor is on, normally the prompt the command is about to
+   * be typed after. Call it just before sending the command. Null while a full-screen program
+   * (vim, less, ...) holds the alternate screen, since its output is not kept.
+   */
+  markRun(): number | null;
+  /**
+   * The text from a Run's mark up to the next Run's mark, or to the end of the output for the latest
+   * Run. Null when the mark is gone: scrolled out of the scrollback, or the terminal was reconnected.
+   */
+  runOutput(id: number): string | null;
 }
 
 interface Props {
@@ -19,13 +30,12 @@ const WS_URL = `${wsProto}://${location.host}/ws`;
 const TOKEN_URL = `${location.origin}/token`;
 
 /**
- * The whole terminal buffer (scrollback and screen) as plain text. Lines that xterm wrapped to fit
- * the width are joined back into one, and trailing blank lines (the unused part of the screen) are dropped.
+ * Buffer lines [start, end) as plain text. Lines that xterm wrapped to fit the width are joined back
+ * into one, and trailing blank lines (such as the unused part of the screen) are dropped.
  */
-function bufferText(term: Terminal): string {
-  const buf = term.buffer.active;
+function linesText(buf: IBuffer, start = 0, end = buf.length): string[] {
   const lines: string[] = [];
-  for (let i = 0; i < buf.length; i++) {
+  for (let i = start; i < end; i++) {
     const line = buf.getLine(i);
     if (!line) continue;
     const text = line.translateToString(true);
@@ -33,8 +43,18 @@ function bufferText(term: Terminal): string {
     else lines.push(text);
   }
   while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
-  return lines.join('\n');
+  return lines;
 }
+
+/** Where one Run started: a marker on the prompt line, and the prompt text before the command. */
+interface RunMark {
+  id: number;
+  marker: IMarker;
+  prompt: string;
+}
+
+// Ids stay unique across reconnects (each makes a new Terminal), so an old id never matches a new Run.
+let nextRunId = 1;
 
 type CopyState = 'idle' | 'copied' | 'failed';
 
@@ -55,7 +75,7 @@ export function TerminalPane({ onReady }: Props) {
   const copyAll = () => {
     const term = termRef.current;
     if (!term) return;
-    navigator.clipboard.writeText(bufferText(term)).then(
+    navigator.clipboard.writeText(linesText(term.buffer.active).join('\n')).then(
       () => setCopyState('copied'),
       () => setCopyState('failed'),
     );
@@ -79,6 +99,7 @@ export function TerminalPane({ onReady }: Props) {
     term.open(container);
     fit.fit();
     termRef.current = term;
+    let runs: RunMark[] = [];
 
     // Ctrl+Shift+C / Ctrl+Shift+V as copy/paste (Cmd+C / Cmd+V already work natively on macOS).
     term.attachCustomKeyEventHandler((e) => {
@@ -108,11 +129,34 @@ export function TerminalPane({ onReady }: Props) {
     onReady({
       send: (text) => client.sendInput(text),
       focus: () => term.focus(),
+      markRun: () => {
+        const buf = term.buffer.active;
+        if (buf.type !== 'normal') return null;
+        runs = runs.filter((r) => !r.marker.isDisposed); // xterm disposes markers trimmed from the scrollback
+        const marker = term.registerMarker(0);
+        if (!marker) return null;
+        const prompt = buf.getLine(marker.line)?.translateToString(true).slice(0, buf.cursorX) ?? '';
+        const id = nextRunId++;
+        runs.push({ id, marker, prompt });
+        return id;
+      },
+      runOutput: (id) => {
+        const i = runs.findIndex((r) => r.id === id);
+        const run = runs[i];
+        if (!run || run.marker.isDisposed || run.marker.line < 0) return null;
+        const buf = term.buffer.normal;
+        const next = runs.slice(i + 1).find((r) => !r.marker.isDisposed && r.marker.line >= run.marker.line);
+        const lines = linesText(buf, run.marker.line, next ? next.marker.line : buf.length);
+        // For the latest Run the output ends at the shell's next prompt, still empty; drop it.
+        if (!next && lines.length > 1 && run.prompt.trim() !== '' && lines[lines.length - 1].trimEnd() === run.prompt.trimEnd()) lines.pop();
+        return lines.join('\n');
+      },
     });
 
     return () => {
       onReady(null);
       termRef.current = null;
+      runs = [];
       observer.disconnect();
       client.close();
       // xterm 5.5 schedules an unguarded setTimeout in Viewport on open(); disposing synchronously
