@@ -34,7 +34,12 @@ html, body, #root { height: 100%; margin: 0; }
 .pane-right { flex: 1; display: flex; flex-direction: column; background: #1e1e1e; }
 
 /* Guide */
-.guide { padding: 16px 24px 48px; max-width: 860px; line-height: 1.6; font-size: 15px; }
+/* Text keeps a readable line length (812px = the old 860px column minus its side padding), while
+   code blocks and tables can grow with the pane. A list, quote or alert that holds a code block or a
+   table is left uncapped so the block inside can grow too; its paragraphs are still capped. */
+.guide { --guide-text-width: 812px; padding: 16px 24px 48px; line-height: 1.6; font-size: 15px; }
+.guide :is(p, h1, h2, h3, h4, h5, h6, hr, .mermaid-block),
+.guide :is(ul, ol, dl, blockquote, .markdown-alert):not(:has(.code-block, table)) { max-width: var(--guide-text-width); }
 .guide h1 { font-size: 1.7em; border-bottom: 1px solid var(--border); padding-bottom: .3em; }
 .guide h2 { font-size: 1.35em; border-bottom: 1px solid var(--border); padding-bottom: .3em; }
 .guide code { font-family: Menlo, "SF Mono", Monaco, monospace; font-size: 85%; }
