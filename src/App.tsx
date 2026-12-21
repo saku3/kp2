@@ -3,6 +3,8 @@ import { assetUrl, getDocsState, selectDoc, subscribeDocs } from './docs';
 import { DocsPicker } from './DocsPicker';
 import { useEditor, useEditorShown } from './editor';
 import { EditorToggle } from './EditorToggle';
+import { StepToggle } from './StepToggle';
+import { focusFirstStep, getStepMode } from './step';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
 import { TerminalPane, type TerminalHandle } from './TerminalPane';
@@ -23,6 +25,21 @@ export function App() {
   useEffect(() => {
     guideRef.current?.scrollTo({ top: 0 });
   }, [docName]);
+
+  // Step mode stays on across documents: once a newly opened document has rendered, put focus on
+  // its first runnable block so Enter starts it. Done once per opening, so a reload of the same
+  // document's contents does not pull focus back to the top.
+  const loaded = !!docName && docName in docs.contents;
+  const stepOpenedDoc = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loaded || !getStepMode() || stepOpenedDoc.current === docName) return;
+    // Marked inside the callback: React StrictMode runs this effect twice and cancels the first frame.
+    const id = requestAnimationFrame(() => {
+      stepOpenedDoc.current = docName;
+      focusFirstStep();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [docName, loaded]);
 
   const terminalRef = useRef<TerminalHandle | null>(null);
   const onReady = useCallback((h: TerminalHandle | null) => {
@@ -59,6 +76,7 @@ export function App() {
       <header className="app-header">
         <span className="app-title">Guide</span>
         <DocsPicker docs={docs} canEdit={!!editor?.available} />
+        <StepToggle />
         <EditorToggle editor={editor} />
       </header>
       <main className="panes">

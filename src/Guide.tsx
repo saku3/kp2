@@ -1,10 +1,11 @@
-import { createContext, isValidElement, useContext, useEffect, useMemo, useState, type ComponentProps, type ReactNode, type SyntheticEvent } from 'react';
+import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type SyntheticEvent } from 'react';
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown';
 import { openInEditor, parseEditorLink } from './editor';
 import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
+import { focusNextStep, focusStep, getStepMode, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars } from './vars';
 
 const RUNNABLE = new Set(['bash', 'sh', 'shell']);
@@ -112,9 +113,13 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
     const t = setTimeout(() => setOutputState('idle'), 1500);
     return () => clearTimeout(t);
   }, [outputState]);
+  const blockRef = useRef<HTMLDivElement>(null);
   const runCommand = () => {
     setRunId(onRun(command));
     setOutputState('idle');
+    // Step mode: Run puts focus in the terminal; move it on to the next block's Run instead.
+    // After the last block it stays in the terminal.
+    if (getStepMode() && blockRef.current) focusNextStep(blockRef.current);
   };
   const copyOutput = () => {
     if (runId === null) return;
@@ -130,7 +135,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   };
   const outputLabel = { idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[outputState];
   return (
-    <div className={`code-block${runnable ? ' runnable' : ''}`}>
+    <div className={`code-block${runnable ? ' runnable' : ''}`} ref={blockRef}>
       <div className="code-block-bar">
         <span className="code-lang">{lang || 'text'}</span>
         <span className="code-actions">
@@ -152,6 +157,10 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
                 title={blocked ? blockedTitle : 'Type into terminal and press Enter'}
                 disabled={blocked}
                 onClick={runCommand}
+                // A held Enter would repeat and run block after block; take only the first press.
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && e.repeat) e.preventDefault();
+                }}
               >
                 Run
               </button>
@@ -217,9 +226,14 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
       </span>
     );
   }
-  const commit = () => {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const commit = (byEnter = false) => {
+    const block = inputRef.current?.closest('.code-block');
     setVar(scope, name, draft.trim());
     setDraft(null);
+    // Step mode: after Enter, go on to the block's next empty placeholder, or to Run once all are
+    // filled (after the re-render that enables it). Leaving the field by clicking elsewhere does not.
+    if (byEnter && getStepMode()) setTimeout(() => focusStep(block), 0);
   };
   return (
     <input
@@ -231,9 +245,10 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
       aria-label={name}
       spellCheck={false}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
+      ref={inputRef}
+      onBlur={() => commit()}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') commit();
+        if (e.key === 'Enter') commit(true);
         else if (e.key === 'Escape') setDraft(null);
       }}
       onDoubleClick={stop}
@@ -362,9 +377,10 @@ const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : default
 const remarkPlugins = [remarkGfm, remarkBr, remarkAlert];
 
 export function Guide({ markdown, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }: Props) {
+  const stepMode = useStepMode();
   return (
     <GuideContext.Provider value={{ docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }}>
-      <article className="guide">
+      <article className={`guide${stepMode ? ' step-mode' : ''}`}>
         <Markdown remarkPlugins={remarkPlugins} urlTransform={urlTransform} components={components}>
           {markdown}
         </Markdown>
