@@ -13,7 +13,6 @@ export type TerminalStatus = 'connecting' | 'open' | 'closed' | 'error';
 
 export interface TerminalClientOptions {
   wsUrl: string;
-  tokenUrl: string;
   onStatus?: (status: TerminalStatus) => void;
   onTitle?: (title: string) => void;
 }
@@ -36,20 +35,14 @@ export class TerminalClient {
     this.closedByUser = false;
     this.opts.onStatus?.('connecting');
 
-    let token = '';
-    try {
-      const res = await fetch(this.opts.tokenUrl);
-      token = (await res.json()).token ?? '';
-    } catch {
-      // The server returns {"token":""} when no credentials are configured; keep going with an empty token.
-    }
-
+    // Access is checked on the upgrade request by the server (auth cookie and Origin); the
+    // browser sends the cookie with it.
     const socket = new WebSocket(this.opts.wsUrl, ['tty']);
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
 
     socket.onopen = () => {
-      socket.send(JSON.stringify({ AuthToken: token, columns: this.term.cols, rows: this.term.rows }));
+      socket.send(JSON.stringify({ columns: this.term.cols, rows: this.term.rows }));
       this.opts.onStatus?.('open');
       this.disposables.push(
         this.term.onData((data) => this.sendInput(data)),

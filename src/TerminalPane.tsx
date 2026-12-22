@@ -27,7 +27,6 @@ interface Props {
 
 const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
 const WS_URL = `${wsProto}://${location.host}/ws`;
-const TOKEN_URL = `${location.origin}/token`;
 
 /**
  * Buffer lines [start, end) as plain text. Lines that xterm wrapped to fit the width are joined back
@@ -117,7 +116,6 @@ export function TerminalPane({ onReady }: Props) {
 
     const client = new TerminalClient(term, {
       wsUrl: WS_URL,
-      tokenUrl: TOKEN_URL,
       onStatus: setStatus,
       onTitle: setTitle,
     });

@@ -1,11 +1,12 @@
 //! Browser terminal: a PTY per WebSocket connection. The wire protocol (client: src/terminal.ts):
 //!
-//!   client -> server  first frame: text JSON {AuthToken, columns, rows}
+//! Access is checked before the upgrade: the auth cookie (auth.rs) and the Origin below.
+//!
+//!   client -> server  first frame: text JSON {columns, rows}
 //!                     then binary: '0'+input | '1'+JSON{columns,rows} | '2' pause | '3' resume
 //!   server -> client  binary: '0'+output | '1'+title | '2'+JSON preferences
 use crate::AppState;
 use axum::{
-    Json,
     body::Bytes,
     extract::{
         State,
@@ -16,20 +17,15 @@ use axum::{
 };
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use serde::Deserialize;
-use serde_json::json;
 use std::{
     io::{Read, Write},
     sync::Arc,
 };
 use tokio::sync::mpsc;
 
-pub async fn token() -> Json<serde_json::Value> {
-    Json(json!({ "token": "" }))
-}
-
 /// Only pages served from this machine, or from an origin listed with --allowed-origin, may
 /// drive the terminal.
-fn origin_allowed(headers: &HeaderMap, allowed: &[String]) -> bool {
+pub fn origin_allowed(headers: &HeaderMap, allowed: &[String]) -> bool {
     let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
         return true;
     };

@@ -50,9 +50,9 @@ npm run dev
 | プロセス | バインド先 | 役割 |
 | --- | --- | --- |
 | kp2 (`cargo run`) | `127.0.0.1:7681` | PTY と shell、手順書とお気に入りの API、code-server の起動 |
-| Vite dev server | `127.0.0.1:5173` | React UI の配信。`/ws` `/token` `/api` を kp2 へプロキシ |
+| Vite dev server | `127.0.0.1:5173` | React UI の配信。`/ws` `/auth` `/api` を kp2 へプロキシ |
 
-ブラウザで <http://127.0.0.1:5173/> を開いてください。
+kp2 がログに出す `sign in:` の URL (`http://127.0.0.1:5173/auth?token=…`) をブラウザで開いてください。[サインイン](#サインイン) を参照。
 
 ### 単一バイナリで動かす
 
@@ -61,10 +61,10 @@ npm run build   # tsc + vite build + cargo build --release
 npm start       # = server/target/release/kp2
 ```
 
-`kp2` はビルド済みの UI を同梱しているので、Node も Vite も不要で <http://127.0.0.1:5173/> にそのまま出ます。
+`kp2` はビルド済みの UI を同梱しているので、Node も Vite も不要で <http://127.0.0.1:5173/> にそのまま出ます。最初はログの `sign in:` の URL を開きます ([サインイン](#サインイン) を参照)。
 
 ```
-kp2 [--port 5173] [--docs docs] [--workspace .] [--no-editor] [--editor-port 7682]
+kp2 [--port 5173] [--docs docs] [--workspace .] [--no-editor] [--editor-port 7682] [--open]
 ```
 
 - `--docs`: 既定の手順書フォルダ (環境変数 `DOCS_DIR` でも指定可)
@@ -72,8 +72,38 @@ kp2 [--port 5173] [--docs docs] [--workspace .] [--no-editor] [--editor-port 768
 - `--no-editor`: code-server が入っていても起動しない
 - `--allowed-origin`: ターミナルへの接続を追加で許可するオリジン (例: `https://handson.example.com`)。リバースプロキシの後ろで使うときに指定する。ブラウザが送る形で書き、`:443` のような既定ポートは付けない。複数指定するときはフラグを繰り返すかカンマで区切る (環境変数 `KP2_ALLOWED_ORIGINS` でも指定可)
 - `--editor-url`: エディタペインが code-server を読み込む URL。リバースプロキシが `/code/` を code-server へ転送する構成なら `/code/` を指定する。既定は `http://127.0.0.1:<editor-port>/` (環境変数 `KP2_EDITOR_URL` でも指定可)
+- `--token`: 起動ごとのランダムなトークンの代わりに使う、固定のアクセストークン。`A-Z a-z 0-9 - . _ ~` で 16 文字以上。コマンドライン引数は `ps` で他のユーザーから見えるので、環境変数 `KP2_TOKEN` で渡すほうがよい
+- `--no-auth`: アクセストークンなしで動かす。ポートに届く人は誰でもシェルを使える
+- `--open`: kp2 が待ち受けを始めたら、サインイン URL を既定のブラウザで開く (macOS は `open`、それ以外は `xdg-open`)。トークンをコピーしなくてもサインインできる
+- `--public-url`: ブラウザが kp2 を開くときのベース URL (例: `https://handson.example.com`)。ログに出すサインイン URL にだけ使う。既定は `http://127.0.0.1:<port>` (環境変数 `KP2_PUBLIC_URL` でも指定可)
 
 shell は `$SHELL` → `/bin/zsh` → `/bin/bash` の順で選び、ログインシェルとして起動します。
+
+## サインイン
+
+kp2 へのリクエスト (ページ、API、ターミナル) にはすべてアクセストークンが必要です。ターミナルはシェルそのもので、kp2 にはリバースプロキシ経由や同じマシンの他のユーザーからも届きうるためです。
+
+1. kp2 は起動時にサインイン用の URL をログに出します
+   ```
+   INFO sign in:   http://127.0.0.1:5173/auth?token=3f9c…
+   ```
+2. その URL を 1 回開きます。kp2 がクッキー (`HttpOnly`、`SameSite=Lax`、30 日) を入れてトップページへリダイレクトします
+3. 以降はトークンなしの URL (ブックマークも含む) で開けます
+
+自分のマシンで使うなら、`kp2 --open` で 1 と 2 を kp2 がやります (サインイン URL を既定のブラウザで開きます)。
+
+`--token` を指定しないと、トークンは起動のたびに変わります。再起動したらログの新しい URL を開いてください。
+リバースプロキシの後ろなどで動かし続ける kp2 では、トークンを固定しておくと再起動してもクッキーがそのまま使えます。
+
+```bash
+export KP2_TOKEN=$(openssl rand -hex 32)
+```
+
+```bash
+kp2 --public-url https://handson.example.com --allowed-origin https://handson.example.com
+```
+
+トークンを固定しているときは、ログにはトークンそのものではなく `…/auth?token=<KP2_TOKEN>` と出ます。ブラウザごとに 1 回、自分のトークンを入れた URL を開いてください。
 
 ## 手順書
 
@@ -173,11 +203,11 @@ code-server のユーザーデータは `~/.local/share/kp2/code-server` (また
 
 このツールはローカルマシン上で任意のコマンドを実行できます。
 
-- kp2 も code-server も Vite も **127.0.0.1 のみ** にバインドします。外部ネットワークには公開しないでください。code-server は `--auth none` で起動しており、localhost 以外に公開すると誰でも操作できてしまいます
-- ターミナルの WebSocket は `Origin` ヘッダを検証し、localhost 以外のページからの接続を拒否します。`--allowed-origin` で指定したオリジンは例外として許可します。kp2 自体には認証がないので、許可したオリジンではプロキシ側で認証をかけてください
+- kp2 も code-server も Vite も **127.0.0.1 のみ** にバインドします。code-server は `--auth none` で起動しており、localhost 以外に公開すると誰でも操作できてしまいます
+- kp2 へのリクエストには、`--no-auth` で起動していない限りアクセストークンのクッキーが必要です ([サインイン](#サインイン) を参照)
+- ターミナルの WebSocket と、変更を伴うリクエスト (`POST` / `PUT`) は `Origin` ヘッダを検証し、localhost 以外のページからの接続を拒否します (`--allowed-origin` で指定したオリジンは例外)。ほかのサイトからクッキーを使われないようにするためです
 - Run ボタンが送る内容は、画面に表示されているコードブロックの内容そのものです。隠しコマンドや変換はありません
 - Markdown を開いただけでは何も実行されません。実行は必ずボタン操作かキー入力によります
-- 認証はありません (MVP)。信頼できるローカル環境でのみ使ってください
 
 ## 構成
 
@@ -185,6 +215,7 @@ code-server のユーザーデータは `~/.local/share/kp2/code-server` (また
 docs/getting-started.md   手順書 (Markdown、デフォルトのディレクトリ)
 server/                   Rust backend (単一バイナリ kp2)
   src/main.rs             CLI、ルーティング、同梱 UI の配信
+  src/auth.rs             アクセストークン、サインインのクッキー、全ルートの前段の確認
   src/pty.rs              WebSocket 接続ごとの PTY、ターミナルのワイヤプロトコル、Origin 検証
   src/docs.rs             任意ディレクトリの .md 一覧と本文、フォルダ監視
   src/favorites.rs        favorites.json の読み書き

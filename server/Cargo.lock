@@ -543,6 +543,7 @@ dependencies = [
  "axum",
  "clap",
  "futures-util",
+ "getrandom",
  "mime_guess",
  "notify",
  "percent-encoding",
