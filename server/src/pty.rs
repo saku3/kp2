@@ -1,6 +1,6 @@
 //! Browser terminal: a PTY per WebSocket connection. The wire protocol (client: src/terminal.ts):
 //!
-//! Access is checked before the upgrade: the auth cookie (auth.rs) and the Origin below.
+//! Access (the sign-in cookie and the Origin) is checked before the upgrade, in auth.rs.
 //!
 //!   client -> server  first frame: text JSON {columns, rows}
 //!                     then binary: '0'+input | '1'+JSON{columns,rows} | '2' pause | '3' resume
@@ -12,8 +12,7 @@ use axum::{
         State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use serde::Deserialize;
@@ -23,34 +22,7 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-/// Only pages served from this machine, or from an origin listed with --allowed-origin, may
-/// drive the terminal.
-pub fn origin_allowed(headers: &HeaderMap, allowed: &[String]) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) else {
-        return true;
-    };
-    if allowed
-        .iter()
-        .any(|a| a.trim().trim_end_matches('/').eq_ignore_ascii_case(origin))
-    {
-        return true;
-    }
-    let host = origin
-        .trim_start_matches("http://")
-        .trim_start_matches("https://");
-    let host = host.split('/').next().unwrap_or("");
-    let host = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host);
-    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
-}
-
-pub async fn ws_handler(
-    ws: WebSocketUpgrade,
-    headers: HeaderMap,
-    State(state): State<Arc<AppState>>,
-) -> Response {
-    if !origin_allowed(&headers, &state.allowed_origins) {
-        return (StatusCode::FORBIDDEN, "origin not allowed").into_response();
-    }
+pub async fn ws_handler(ws: WebSocketUpgrade, State(state): State<Arc<AppState>>) -> Response {
     ws.protocols(["tty"]).on_upgrade(move |socket| async move {
         if let Err(e) = session(socket, state).await {
             tracing::warn!("terminal session ended: {e}");
@@ -186,46 +158,4 @@ async fn session(mut socket: WebSocket, state: Arc<AppState>) -> anyhow::Result<
     });
     let _ = socket.send(Message::Close(None)).await;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn with_origin(origin: &str) -> HeaderMap {
-        let mut h = HeaderMap::new();
-        h.insert(header::ORIGIN, origin.parse().unwrap());
-        h
-    }
-
-    #[test]
-    fn origin_check() {
-        let allowed = vec![
-            "https://handson.example.com/".to_string(),
-            " https://b.example.com".to_string(),
-        ];
-        assert!(origin_allowed(&HeaderMap::new(), &[]));
-        assert!(origin_allowed(&with_origin("http://127.0.0.1:5173"), &[]));
-        assert!(origin_allowed(&with_origin("http://localhost:5173"), &[]));
-        assert!(!origin_allowed(
-            &with_origin("https://handson.example.com"),
-            &[]
-        ));
-        assert!(origin_allowed(
-            &with_origin("https://handson.example.com"),
-            &allowed
-        ));
-        assert!(!origin_allowed(
-            &with_origin("http://handson.example.com"),
-            &allowed
-        ));
-        assert!(!origin_allowed(
-            &with_origin("https://handson.example.com.evil.test"),
-            &allowed
-        ));
-        assert!(origin_allowed(
-            &with_origin("https://b.example.com"),
-            &allowed
-        ));
-    }
 }
