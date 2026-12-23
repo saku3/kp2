@@ -95,6 +95,9 @@ html, body, #root { height: 100%; margin: 0; }
 .code-actions .btn-copy-output { color: var(--muted); }
 .code-actions .btn-run { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 .code-block pre { margin: 0; padding: 12px; overflow-x: auto; }
+/* A long command wraps at the pane's edge so all of it is visible before Run. The wrap is visual only:
+   Copy, Insert and Run send the original text. Other blocks (output, tables) keep their columns and scroll. */
+.code-block.runnable pre { white-space: pre-wrap; word-break: break-all; }
 /* ```mermaid blocks (Mermaid.tsx): the diagram, or its source while loading / on a syntax error. */
 .mermaid-block { margin: 12px 0; overflow-x: auto; text-align: center; }
 .mermaid-block svg { max-width: 100%; height: auto; }
