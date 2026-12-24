@@ -50,9 +50,9 @@ npm run dev
 | Process | Bind address | Role |
 | --- | --- | --- |
 | kp2 (`cargo run`) | `127.0.0.1:7681` | PTY and shell, the runbook and favorites APIs, starting code-server |
-| Vite dev server | `127.0.0.1:5173` | Serves the React UI. Proxies `/ws`, `/token` and `/api` to kp2 |
+| Vite dev server | `127.0.0.1:5173` | Serves the React UI. Proxies `/ws`, `/auth` and `/api` to kp2 |
 
-Open <http://127.0.0.1:5173/> in your browser.
+Open the `sign in:` link that kp2 prints in the log (`http://127.0.0.1:5173/auth?code=…`) in your browser. See [Sign-in](#sign-in).
 
 ### Running the single binary
 
@@ -61,19 +61,51 @@ npm run build   # tsc + vite build + cargo build --release
 npm start       # = server/target/release/kp2
 ```
 
-`kp2` embeds the built UI, so it serves <http://127.0.0.1:5173/> without Node or Vite.
+`kp2` embeds the built UI, so it serves <http://127.0.0.1:5173/> without Node or Vite. Open the `sign in:` link from its log the first time, or start it with `--open` (see [Sign-in](#sign-in)).
 
 ```
-kp2 [--port 5173] [--docs docs] [--workspace .] [--no-editor] [--editor-port 7682]
+kp2 [--port 5173] [--docs docs] [--workspace .] [--no-editor] [--editor-port 7682] [--open]
 ```
 
 - `--docs`: the default runbook folder (env: `DOCS_DIR`)
 - `--workspace`: the folder the terminal starts in and code-server opens (env: `KP2_WORKSPACE`)
 - `--no-editor`: do not start code-server even when it is installed
-- `--allowed-origin`: an extra origin such as `https://handson.example.com` that may open the terminal, for use behind a reverse proxy. Write it as the browser sends it, without a default port such as `:443`. Repeat it or separate with commas (env: `KP2_ALLOWED_ORIGINS`)
+- `--allowed-origin`: an extra origin such as `https://handson.example.com` whose pages may use kp2 (the terminal and requests that change something). The origin of `--public-url` is already allowed, so this is only for a second URL. Repeat it or separate with commas (env: `KP2_ALLOWED_ORIGINS`)
 - `--editor-url`: the URL the editor pane loads code-server from, such as `/code/` when a reverse proxy forwards that path to code-server. Defaults to `http://127.0.0.1:<editor-port>/` (env: `KP2_EDITOR_URL`)
+- `--token`: a fixed access token instead of a new random one per start, at least 16 characters of `A-Z a-z 0-9 - . _ ~`. Prefer the env var `KP2_TOKEN`: a command-line argument is visible to other users in `ps`
+- `--no-auth`: serve without the access token. Anyone who can reach the port gets a shell
+- `--open`: once kp2 is listening, open a one-time sign-in link in the default browser (`open` on macOS, `xdg-open` elsewhere), so you are signed in without copying anything
+- `--public-url`: the URL the browser opens kp2 at, such as `https://handson.example.com` behind a reverse proxy. Used for the sign-in link, allowed as an origin, and when it is `https`, the cookie is marked `Secure`. Defaults to `http://127.0.0.1:<port>` (env: `KP2_PUBLIC_URL`)
 
 The shell is chosen in the order `$SHELL`, `/bin/zsh`, `/bin/bash` and started as a login shell.
+
+## Sign-in
+
+Every request to kp2 (the page, the APIs and the terminal) needs a sign-in cookie, because the terminal is a shell and kp2 can be reached through a reverse proxy.
+The browser gets the cookie in one of two ways:
+
+- **One-time link**: kp2 prints it when it starts. It works once and expires after 10 minutes, so it is harmless once used, even though it stays in the browser history
+  ```
+  INFO sign in:   http://127.0.0.1:5173/auth?code=8d1e… (one-time link, 10 minutes)
+  INFO token:     3f9c… (for the form at http://127.0.0.1:5173/auth)
+  ```
+- **Sign-in form**: open `/auth` (kp2 sends you there when you are not signed in) and enter the access token. The token is sent by `POST` and never appears in a URL
+
+Then kp2 sets a cookie (`HttpOnly`, `SameSite=Lax`, 30 days, and `Secure` when served over HTTPS) and the browser opens kp2 at the plain URL, bookmarks included.
+On your own machine, `kp2 --open` opens a one-time link in the default browser, so there is nothing to copy.
+
+Without `--token`, the access token is new at every start, and a restart signs every browser out.
+For a kp2 that keeps running, such as one behind a reverse proxy, fix the token so the cookie survives restarts:
+
+```bash
+export KP2_TOKEN=$(openssl rand -hex 32)
+```
+
+```bash
+kp2 --public-url https://handson.example.com
+```
+
+With a fixed token, kp2 never prints it (logs such as journald may be readable by others) and prints no one-time link either: enter the token in the form at `https://handson.example.com/auth`, once on each browser.
 
 ## Runbooks
 
@@ -173,11 +205,12 @@ Drag the divider between the runbook on the left and the terminal on the right t
 
 This tool can run arbitrary commands on your local machine.
 
-- kp2, code-server and Vite all bind to **127.0.0.1 only**. Do not expose them to an external network. code-server runs with `--auth none`, so anyone who can reach it beyond localhost can control it
-- The terminal WebSocket checks the `Origin` header and rejects connections from pages that are not served from localhost or listed with `--allowed-origin`. kp2 has no authentication of its own, so put authentication in the proxy for any origin you allow
+- kp2, code-server and Vite all bind to **127.0.0.1 only**. code-server runs with `--auth none`, so anyone who can reach it beyond localhost can control it
+- Every request to kp2 needs the access token cookie (see [Sign-in](#sign-in)), unless kp2 is started with `--no-auth`
+- The terminal WebSocket, and every request that changes something (`POST` / `PUT`), accept only kp2's own origins, matched exactly (scheme, host and port): `http://127.0.0.1:<port>`, `http://localhost:<port>`, `--public-url` and `--allowed-origin`. A page on another site, or on another port of the same machine, cannot use the cookie to drive kp2
+- Cookies are not isolated by port ([RFC 6265, 8.5](https://www.rfc-editor.org/rfc/rfc6265#section-8.5)): if the browser is sent to another service on the same host name (another port of `127.0.0.1`, or of the proxy's host), that service receives the cookie. Run kp2 only on a host whose other services you trust
 - What the Run button sends is exactly the content of the code block shown on screen. There are no hidden commands or transformations
 - Merely opening a Markdown file executes nothing. Execution always requires a button click or a keystroke
-- There is no authentication (MVP). Use it only in a trusted local environment
 
 ## Project layout
 
@@ -185,7 +218,8 @@ This tool can run arbitrary commands on your local machine.
 docs/getting-started.md   Runbook (Markdown, the default directory)
 server/                   Rust backend (the single kp2 binary)
   src/main.rs             CLI, routing, serving the embedded UI
-  src/pty.rs              PTY per WebSocket connection, the terminal wire protocol, Origin check
+  src/auth.rs             Sign-in (one-time links, the token form), the cookie, the origin and cookie check in front of every route
+  src/pty.rs              PTY per WebSocket connection, the terminal wire protocol
   src/docs.rs             Listing and reading .md files in any directory, folder watching
   src/favorites.rs        Reading and writing favorites.json
   src/editor.rs           Starting code-server, health check, the open-file API

@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react';
 const SERVER = process.env.KP2_SERVER_URL ?? 'http://127.0.0.1:7681';
 const proxy = {
   '/ws': { target: SERVER, ws: true },
-  '/token': { target: SERVER },
+  '/auth': { target: SERVER },
   '/api': { target: SERVER },
 };
 

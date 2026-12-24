@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "concurrently --kill-others-on-fail -n server,vite -c yellow,cyan \"npm:server\" \"npm:vite\"",
     "vite": "vite",
-    "server": "cargo run --quiet --manifest-path server/Cargo.toml -- --port 7681",
+    "server": "cargo run --quiet --manifest-path server/Cargo.toml -- --port 7681 --public-url http://127.0.0.1:5173",
     "lint": "eslint src",
     "build": "tsc --noEmit && vite build && cargo build --release --manifest-path server/Cargo.toml",
     "start": "server/target/release/kp2",
