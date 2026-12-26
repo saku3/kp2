@@ -1,6 +1,8 @@
 import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type SyntheticEvent } from 'react';
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown';
 import { openInEditor, parseEditorLink } from './editor';
+import { isBareLink, parsePermalink } from './github';
+import { GithubSnippet } from './GithubSnippet';
 import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
@@ -275,6 +277,17 @@ function GuidePre({ children }: ComponentProps<'pre'> & ExtraProps) {
   return <CodeBlock {...parsed} />;
 }
 
+/** A paragraph that is nothing but a pasted GitHub permalink shows the lines it points at, as on GitHub. */
+function GuideParagraph({ node, ...rest }: ComponentProps<'p'> & ExtraProps) {
+  const paragraph = <p {...rest} />;
+  const only = node?.children.length === 1 ? node.children[0] : undefined;
+  if (only?.type !== 'element' || only.tagName !== 'a') return paragraph;
+  const href = String(only.properties.href ?? '');
+  const text = only.children.length === 1 && only.children[0].type === 'text' ? only.children[0].value : '';
+  if (!isBareLink(text, href) || !parsePermalink(href)) return paragraph;
+  return <GithubSnippet href={href} fallback={paragraph} />;
+}
+
 function GuideLink({ href = '', children, node: _node, ...rest }: ComponentProps<'a'> & ExtraProps) {
   const { docName, names, onNavigate } = useContext(GuideContext);
   const editorLink = parseEditorLink(href);
@@ -370,7 +383,7 @@ function GuideImage({ src, node: _node, ...rest }: ComponentProps<'img'> & Extra
   return <img {...rest} src={resolved} />;
 }
 
-const components: Components = { a: GuideLink, pre: GuidePre, img: GuideImage };
+const components: Components = { a: GuideLink, p: GuideParagraph, pre: GuidePre, img: GuideImage };
 
 // Keep our own "vscode:" links; everything else gets react-markdown's default sanitizing.
 const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : defaultUrlTransform(url));
