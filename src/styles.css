@@ -98,6 +98,14 @@ html, body, #root { height: 100%; margin: 0; }
 /* A long command wraps at the pane's edge so all of it is visible before Run. The wrap is visual only:
    Copy, Insert and Run send the original text. Other blocks (output, tables) keep their columns and scroll. */
 .code-block.runnable pre { white-space: pre-wrap; word-break: break-all; }
+/* Lines quoted from a GitHub permalink (GithubSnippet.tsx). A long range scrolls inside the block. */
+.github-snippet-source { display: flex; gap: 10px; min-width: 0; margin-right: 12px; white-space: nowrap; font-family: Menlo, monospace; }
+.github-snippet-source a { overflow: hidden; text-overflow: ellipsis; }
+.github-snippet pre { max-height: 420px; overflow-y: auto; }
+.github-line::before {
+  content: attr(data-line); display: inline-block; width: var(--line-digits); margin-right: 16px;
+  text-align: right; color: var(--muted);
+}
 /* ```mermaid blocks (Mermaid.tsx): the diagram, or its source while loading / on a syntax error. */
 .mermaid-block { margin: 12px 0; overflow-x: auto; text-align: center; }
 .mermaid-block svg { max-width: 100%; height: auto; }

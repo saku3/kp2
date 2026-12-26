@@ -156,6 +156,15 @@ The header dropdown groups them by subdirectory.
 Relative links inside Markdown (`[Next](./ops/backup.md)`, `[Back](../intro.md)`) switch to that runbook when the target is inside the same folder.
 Links that leave the folder or point to a missing file are shown with a strikethrough and do nothing when clicked. `http(s)://` links open in a new tab.
 
+A GitHub permalink to lines of a file, pasted as is in a paragraph of its own, is replaced by those lines, as on GitHub:
+
+```markdown
+https://github.com/saku3/kp2/blob/<full commit hash>/src/main.tsx#L1-L10
+```
+
+The browser fetches the file from `raw.githubusercontent.com`, so this works for public repositories only. When the lines cannot be fetched (a private repository, offline), the plain link is shown.
+Links written as `[text](url)`, links within a sentence or a tight list, links to a branch, and links without `#L…` stay links. The quoted code has only a **Copy** button, no **Run** or **Insert**.
+
 GitHub-style alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) are rendered as coloured callouts.
 
 Relative image paths (`![Diagram](./img/arch.png)`) are resolved from the runbook too, and images inside the same folder (png / jpg / gif / svg / webp / avif) are shown.
@@ -211,6 +220,7 @@ This tool can run arbitrary commands on your local machine.
 - Cookies are not isolated by port ([RFC 6265, 8.5](https://www.rfc-editor.org/rfc/rfc6265#section-8.5)): if the browser is sent to another service on the same host name (another port of `127.0.0.1`, or of the proxy's host), that service receives the cookie. Run kp2 only on a host whose other services you trust
 - What the Run button sends is exactly the content of the code block shown on screen. There are no hidden commands or transformations
 - Merely opening a Markdown file executes nothing. Execution always requires a button click or a keystroke
+- Opening a runbook that contains GitHub permalinks makes the browser fetch those files from `raw.githubusercontent.com`, without cookies or a referrer
 
 ## Project layout
 
@@ -228,6 +238,8 @@ vite.config.ts            Localhost bind for the dev server and the proxy to kp2
 src/terminal.ts           WebSocket client for the terminal protocol (input, output, resize, flow control)
 src/TerminalPane.tsx      xterm.js + fit addon + resize/copy/paste
 src/Guide.tsx             Markdown rendering, the Copy / Insert / Run buttons and link handling
+src/github.ts             Parsing GitHub permalinks and fetching the lines they point at
+src/GithubSnippet.tsx     The quoted lines of a GitHub permalink
 src/docs.ts               Runbook store (server-backed and File System Access API), runbook selection, favorites
 src/DocsPicker.tsx        Folder / runbook selector in the header and the folder panel
 src/editor.ts             Editor availability, show/hide state, vscode: link handling

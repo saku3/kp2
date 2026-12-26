@@ -156,6 +156,15 @@ Choose folder… で選んだフォルダはパスをブラウザから取得で
 Markdown 内の相対リンク (`[次へ](./ops/backup.md)` や `[戻る](../intro.md)`) は、同じフォルダ内の手順書を指していればクリックでその手順書に切り替わります。
 フォルダの外に出るリンクや存在しないファイルへのリンクは取り消し線付きになり、クリックしても何も起きません。`http(s)://` のリンクは新しいタブで開きます。
 
+GitHub のファイルの行を指す permalink を、単独の段落にそのまま貼ると、GitHub と同じようにその行のコードが展開されます。
+
+```markdown
+https://github.com/saku3/kp2/blob/<完全なコミットハッシュ>/src/main.tsx#L1-L10
+```
+
+ファイルはブラウザが `raw.githubusercontent.com` から取得するので、対象は public リポジトリだけです。取得できないとき (private リポジトリ、オフラインなど) は通常のリンクのまま表示します。
+`[表示名](url)` と書いたリンク、文中や詰めて書いたリスト内のリンク、ブランチへのリンク、`#L…` のないリンクは展開しません。展開したコードに付くのは **Copy** だけで、**Run** と **Insert** は付きません。
+
 GitHub と同じ書き方のアラート (`> [!NOTE]`、`> [!TIP]`、`> [!IMPORTANT]`、`> [!WARNING]`、`> [!CAUTION]`) は色付きの囲みで表示されます。
 
 画像 (`![構成図](./img/arch.png)`) の相対パスも手順書の場所から解決され、同じフォルダ内の画像 (png / jpg / gif / svg / webp / avif) が表示されます。
@@ -211,6 +220,7 @@ code-server のユーザーデータは `~/.local/share/kp2/code-server` (また
 - クッキーはポートで分かれません ([RFC 6265 の 8.5 節](https://www.rfc-editor.org/rfc/rfc6265#section-8.5))。ブラウザが同じホスト名の別のサービス (`127.0.0.1` やプロキシのホストの別のポート) に送られると、そのサービスにもクッキーが届きます。ほかのサービスを信頼できるホストでだけ kp2 を動かしてください
 - Run ボタンが送る内容は、画面に表示されているコードブロックの内容そのものです。隠しコマンドや変換はありません
 - Markdown を開いただけでは何も実行されません。実行は必ずボタン操作かキー入力によります
+- GitHub の permalink を含む手順書を開くと、ブラウザがそのファイルを `raw.githubusercontent.com` から取得します (Cookie とリファラは送りません)
 
 ## 構成
 
@@ -228,6 +238,8 @@ vite.config.ts            dev server の localhost bind と kp2 へのプロキ�
 src/terminal.ts           ターミナルプロトコルの WebSocket クライアント (入力、出力、resize、フロー制御)
 src/TerminalPane.tsx      xterm.js + fit addon + resize/copy/paste
 src/Guide.tsx             Markdown レンダリングと Copy / Insert / Run、リンク処理
+src/github.ts             GitHub の permalink の解釈と該当行の取得
+src/GithubSnippet.tsx     GitHub の permalink が指すコードの表示
 src/docs.ts               手順書ストア (サーバー経由 / File System Access API の 2 系統)、手順書の選択、お気に入り
 src/DocsPicker.tsx        ヘッダーのフォルダ / 手順書セレクタとフォルダ選択パネル
 src/editor.ts             エディタの稼働状態、表示のオン / オフ、vscode: リンクの解釈
