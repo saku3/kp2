@@ -35,17 +35,19 @@ export function App() {
 
   // Step mode stays on across documents: once a newly opened document has rendered, put focus on
   // the step it was left at, or its first runnable block, so Enter goes on from there. Done once
-  // per opening, so a reload of the same document's contents does not move focus.
-  const stepOpenedDoc = useRef<string | null>(null);
+  // per opening, so a reload of the same document's contents does not move focus. An opening with
+  // step mode off counts too; otherwise coming back to the document before it would look like no change.
+  const source = docs.source;
+  const openedDoc = useRef<{ source: typeof source; scope: string } | null>(null);
   useEffect(() => {
-    if (!loaded || !getStepMode() || stepOpenedDoc.current === scope) return;
+    if (!loaded || (openedDoc.current?.source === source && openedDoc.current.scope === scope)) return;
     // Marked inside the callback: React StrictMode runs this effect twice and cancels the first frame.
     const id = requestAnimationFrame(() => {
-      stepOpenedDoc.current = scope;
-      if (!focusCurrentStep()) focusFirstStep();
+      openedDoc.current = { source, scope };
+      if (getStepMode() && !focusCurrentStep()) focusFirstStep();
     });
     return () => cancelAnimationFrame(id);
-  }, [scope, loaded]);
+  }, [source, scope, loaded]);
 
   const terminalRef = useRef<TerminalHandle | null>(null);
   const onReady = useCallback((h: TerminalHandle | null) => {
@@ -62,11 +64,11 @@ export function App() {
 
   const run = useCallback((cmd: string) => {
     const t = terminalRef.current;
-    if (!t) return null;
+    if (!t?.isOpen()) return null;
     const id = t.markRun(); // before sending, so the mark is on the prompt the command is typed after
     t.send(`${cmd}\n`);
     t.focus();
-    return id;
+    return { id };
   }, []);
 
   const runOutput = useCallback((id: number) => terminalRef.current?.runOutput(id) ?? null, []);

@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal, type IBuffer, type IMarker } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { forgetAllSteps } from './step';
 import { TerminalClient, type TerminalStatus } from './terminal';
 
 export interface TerminalHandle {
+  /** Whether there is a shell to send to; otherwise `send` drops the text. */
+  isOpen(): boolean;
   /** Write text to the PTY as if typed. */
   send(text: string): void;
   focus(): void;
@@ -125,6 +128,7 @@ export function TerminalPane({ onReady }: Props) {
     observer.observe(container);
 
     onReady({
+      isOpen: () => client.isOpen,
       send: (text) => client.sendInput(text),
       focus: () => term.focus(),
       markRun: () => {
@@ -178,7 +182,14 @@ export function TerminalPane({ onReady }: Props) {
           {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy all'}
         </button>
         {status === 'closed' || status === 'error' ? (
-          <button onClick={() => setReconnectKey((k) => k + 1)}>Reconnect</button>
+          <button
+            onClick={() => {
+              forgetAllSteps(); // the server starts a new shell for each connection
+              setReconnectKey((k) => k + 1);
+            }}
+          >
+            Reconnect
+          </button>
         ) : null}
       </div>
       <div className="terminal-host" ref={containerRef} />

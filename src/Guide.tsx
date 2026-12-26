@@ -21,8 +21,11 @@ interface Props {
   /** URL for a file in the folder (relative path), used for images; see assetUrl in docs.ts. */
   resolveAsset: (name: string) => Promise<string>;
   onInsert: (command: string) => void;
-  /** Type the command and press Enter. Returns an id for runOutput, or null if the Run is not tracked. */
-  onRun: (command: string) => number | null;
+  /**
+   * Type the command and press Enter. Null if it was not sent (the terminal is disconnected);
+   * otherwise an id for runOutput, itself null if the Run is not tracked.
+   */
+  onRun: (command: string) => { id: number | null } | null;
   /** The terminal text of a Run, from its prompt up to the next Run; null if it is no longer there. */
   runOutput: (id: number) => string | null;
 }
@@ -114,7 +117,9 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
   }, [outputState]);
   const blockRef = useRef<HTMLDivElement>(null);
   const runCommand = () => {
-    setRunId(onRun(command));
+    const run = onRun(command);
+    if (!run) return; // nothing ran, so stay on this block
+    setRunId(run.id);
     setOutputState('idle');
     // Run puts focus in the terminal; step mode moves it on to the next block's Run instead.
     // After the last block it stays in the terminal.

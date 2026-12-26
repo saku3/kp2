@@ -38,8 +38,8 @@ export function useStepMode(): boolean {
 
 // The current step of each document: the block Enter runs next. Kept apart from keyboard focus, so
 // clicking the terminal does not lose it. Keyed by the document's scope (see Guide), the value is
-// the block's id from rehype-step.ts. In memory only: after a page reload the terminal may no
-// longer be in the state the earlier steps left it in.
+// the block's id from rehype-step.ts. In memory only, and forgotten when the terminal reconnects:
+// a new shell is not in the state (directory, variables) the earlier steps left the old one in.
 const current = new Map<string, string>();
 
 function setCurrent(scope: string, id: string | null): void {
@@ -47,6 +47,19 @@ function setCurrent(scope: string, id: string | null): void {
   if (id === null) current.delete(scope);
   else current.set(scope, id);
   listeners.forEach((l) => l());
+}
+
+/** Forget the current step of every document: they all run in the one terminal, whose shell is new. */
+export function forgetAllSteps(): void {
+  current.clear();
+  listeners.forEach((l) => l());
+}
+
+/** Forget the current steps of the folder with this label (the first part of a scope, see App). */
+export function forgetFolderSteps(label: string): void {
+  for (const scope of [...current.keys()]) {
+    if ((JSON.parse(scope) as string[])[0] === label) setCurrent(scope, null);
+  }
 }
 
 /** Id of the document's current step, or null when there is none. */
