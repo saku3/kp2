@@ -1,4 +1,4 @@
-import { focusFirstVisibleStep, setStepMode, useStepMode } from './step';
+import { focusCurrentStep, focusFirstVisibleStep, setStepMode, useCurrentStep, useStepMode } from './step';
 
 const StepIcon = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -6,22 +6,39 @@ const StepIcon = () => (
   </svg>
 );
 
-/** Header switch for step mode: after a Run, focus moves to the next Run so Enter runs the next block. */
-export function StepToggle() {
+/**
+ * Header switch for step mode: after a Run, focus moves to the next Run so Enter runs the next
+ * block. While it is on, Resume goes back to the current step after focus went elsewhere.
+ */
+export function StepToggle({ scope }: { scope: string }) {
   const on = useStepMode();
+  const hasCurrent = useCurrentStep(scope) !== null;
   return (
-    <button
-      type="button"
-      className={`header-toggle step-toggle${on ? ' is-on' : ''}`}
-      onClick={() => {
-        setStepMode(!on);
-        if (!on) focusFirstVisibleStep();
-      }}
-      aria-pressed={on}
-      title={on ? 'Turn off step mode' : 'Step mode: after Run, focus moves to the next Run, so Enter runs the next block'}
-    >
-      <StepIcon />
-      <span>Step</span>
-    </button>
+    <>
+      <button
+        type="button"
+        className={`header-toggle step-toggle${on ? ' is-on' : ''}`}
+        onClick={() => {
+          setStepMode(!on);
+          if (!on && !focusCurrentStep()) focusFirstVisibleStep();
+        }}
+        aria-pressed={on}
+        title={on ? 'Turn off step mode' : 'Step mode: after Run, focus moves to the next Run, so Enter runs the next block. Click a block to start from it.'}
+      >
+        <StepIcon />
+        <span>Step</span>
+      </button>
+      {on && (
+        <button
+          type="button"
+          className="header-toggle"
+          disabled={!hasCurrent}
+          onClick={() => focusCurrentStep()}
+          title={hasCurrent ? 'Go back to the current step, so Enter runs it' : 'No current step: click a block to start from it'}
+        >
+          Resume
+        </button>
+      )}
+    </>
   );
 }

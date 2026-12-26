@@ -36,26 +36,90 @@ export function useStepMode(): boolean {
   );
 }
 
-const BLOCKS = '.guide .code-block.runnable';
+// The current step of each document: the block Enter runs next. Kept apart from keyboard focus, so
+// clicking the terminal does not lose it. Keyed by the document's scope (see Guide), the value is
+// the block's id from rehype-step.ts. In memory only, and forgotten when the terminal reconnects:
+// a new shell is not in the state (directory, variables) the earlier steps left the old one in.
+const current = new Map<string, string>();
+
+function setCurrent(scope: string, id: string | null): void {
+  if ((current.get(scope) ?? null) === id) return;
+  if (id === null) current.delete(scope);
+  else current.set(scope, id);
+  listeners.forEach((l) => l());
+}
+
+/** Forget the current step of every document: they all run in the one terminal, whose shell is new. */
+export function forgetAllSteps(): void {
+  current.clear();
+  listeners.forEach((l) => l());
+}
+
+/** Forget the current steps of the folder with this label (the first part of a scope, see App). */
+export function forgetFolderSteps(label: string): void {
+  for (const scope of [...current.keys()]) {
+    if ((JSON.parse(scope) as string[])[0] === label) setCurrent(scope, null);
+  }
+}
+
+/** Id of the document's current step, or null when there is none. */
+export function useCurrentStep(scope: string): string | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => current.get(scope) ?? null,
+  );
+}
+
+const allBlocks = () => Array.from(document.querySelectorAll<HTMLElement>('.guide .code-block.runnable'));
+
+// Both are rendered as data attributes by Guide.tsx.
+const scopeOf = (block: Element) => block.closest<HTMLElement>('.guide')?.dataset.stepScope ?? '';
+const idOf = (block: HTMLElement) => block.dataset.stepId ?? null;
+
+function currentBlock(): HTMLElement | undefined {
+  return allBlocks().find((b) => idOf(b) !== null && idOf(b) === current.get(scopeOf(b)));
+}
+
+/** Make a runnable block the current step, without moving focus. */
+export function markStep(block: HTMLElement): void {
+  setCurrent(scopeOf(block), idOf(block));
+}
 
 /**
- * Put keyboard focus on a runnable block: its Run button, or, while a `{{NAME}}` in it is still
- * empty (Run is disabled), that placeholder, so Enter opens it. Scrolls the block to the middle
- * (or, with 'nearest', only as far as needed to show it). Returns false if there was nothing to focus.
+ * Make a runnable block the current step and put keyboard focus on it: on its Run button, or,
+ * while a `{{NAME}}` in it is still empty (Run is disabled), on that placeholder, so Enter opens
+ * it. Scrolls the block to the middle ('nearest': only as far as needed to show it; null: not at
+ * all). Returns false if there was nothing to focus.
  */
-export function focusStep(block: Element | null | undefined, scroll: ScrollLogicalPosition = 'center'): boolean {
+export function focusStep(block: HTMLElement | null | undefined, scroll: ScrollLogicalPosition | null = 'center'): boolean {
   if (!block) return false;
+  markStep(block);
   const target = block.querySelector<HTMLElement>('.btn-run:not(:disabled)') ?? block.querySelector<HTMLElement>('.var-empty');
   if (!target) return false;
   target.focus({ preventScroll: true });
-  block.scrollIntoView({ block: scroll, behavior: 'smooth' });
+  if (scroll) block.scrollIntoView({ block: scroll, behavior: 'smooth' });
   return true;
 }
 
-/** Focus the runnable block after `block` in the document. False when `block` was the last one. */
-export function focusNextStep(block: Element): boolean {
-  const all = Array.from(document.querySelectorAll(BLOCKS));
-  return focusStep(all[all.indexOf(block) + 1]);
+/**
+ * After a Run of `block`: the next runnable block becomes the current step (none after the last
+ * one), and in step mode gets focus. Recorded with step mode off too, so turning it on later
+ * continues after the last block run.
+ */
+export function advanceStep(block: HTMLElement): void {
+  const all = allBlocks();
+  const next = all[all.indexOf(block) + 1];
+  if (!next) setCurrent(scopeOf(block), null);
+  else if (on) focusStep(next);
+  else markStep(next);
+}
+
+/** Go back to the current step of the shown document. False when there is none. */
+export function focusCurrentStep(): boolean {
+  return focusStep(currentBlock());
 }
 
 /**
@@ -63,7 +127,7 @@ export function focusNextStep(block: Element): boolean {
  * or the first block of the document when none is.
  */
 export function focusFirstVisibleStep(): boolean {
-  const all = Array.from(document.querySelectorAll(BLOCKS));
+  const all = allBlocks();
   const pane = document.querySelector('.pane-guide')?.getBoundingClientRect();
   const visible = pane && all.find((b) => b.getBoundingClientRect().top >= pane.top);
   return focusStep(visible ?? all[0]);
@@ -74,5 +138,19 @@ export function focusFirstVisibleStep(): boolean {
  * Scrolls only if the block is out of view, so the top of the document stays on screen.
  */
 export function focusFirstStep(): boolean {
-  return focusStep(document.querySelector(BLOCKS), 'nearest');
+  return focusStep(allBlocks()[0], 'nearest');
+}
+
+/**
+ * After the shown document's contents changed: forget the current step if its block is gone.
+ * React may have reused a focused Run button for a different block, where Enter would run a
+ * command the user did not pick; move focus back to the current step, or drop it.
+ */
+export function syncStep(scope: string): void {
+  const block = currentBlock();
+  if (!block) setCurrent(scope, null);
+  const active = document.activeElement;
+  if (!on || !(active instanceof HTMLElement) || !active.matches('.guide .btn-run')) return;
+  if (block?.contains(active)) return;
+  if (!focusStep(block, null)) active.blur();
 }

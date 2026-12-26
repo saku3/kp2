@@ -258,11 +258,13 @@ html, body, #root { height: 100%; margin: 0; }
 }
 .step-toggle { margin-left: auto; }
 .editor-toggle { margin-left: auto; }
-.step-toggle + .editor-toggle { margin-left: 0; }
-.header-toggle:hover, .editor-toggle:hover { background: var(--hover); color: var(--fg); }
+.step-toggle ~ .editor-toggle { margin-left: 0; }
+.header-toggle:disabled { opacity: 0.5; cursor: default; }
+.header-toggle:hover:not(:disabled), .editor-toggle:hover { background: var(--hover); color: var(--fg); }
 .header-toggle.is-on, .editor-toggle.is-on { color: #0969da; border-color: #b6d4fe; background: #eaf2ff; }
 .header-toggle:focus-visible, .editor-toggle:focus-visible { outline: 2px solid #0969da; outline-offset: 1px; }
 
-/* Step mode: the block holding keyboard focus is the next step */
-.guide.step-mode .code-block.runnable:focus-within { outline: 2px solid #0969da; outline-offset: 2px; }
+/* Step mode: the current step has a pale outline, and a strong one while Enter acts on it */
+.guide.step-mode .code-block[aria-current='step'] { outline: 2px solid #9ec5fe; outline-offset: 2px; }
+.guide.step-mode .code-block[aria-current='step']:has(.btn-run:focus, .var:focus, .var-input:focus) { outline-color: #0969da; }
 .guide.step-mode .code-actions .btn-run:focus { outline: 2px solid #0969da; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(9, 105, 218, 0.25); }
