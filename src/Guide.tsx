@@ -1,14 +1,13 @@
-import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type SyntheticEvent } from 'react';
+import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type MouseEvent, type SyntheticEvent } from 'react';
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown';
 import { openInEditor, parseEditorLink } from './editor';
 import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
-import { focusNextStep, focusStep, getStepMode, useStepMode } from './step';
+import rehypeStep, { isRunnable } from './rehype-step';
+import { advanceStep, focusStep, getStepMode, markStep, useCurrentStep, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars } from './vars';
-
-const RUNNABLE = new Set(['bash', 'sh', 'shell']);
 
 interface Props {
   markdown: string;
@@ -85,9 +84,9 @@ const GuideContext = createContext<GuideContextValue>({
   runOutput: () => null,
 });
 
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
+function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?: string }) {
   const { onInsert, onRun, runOutput, varsScope } = useContext(GuideContext);
-  const runnable = RUNNABLE.has(lang);
+  const runnable = isRunnable(lang);
   const values = useVars(varsScope);
   const segments = useMemo(() => splitPlaceholders(code.replace(/\n$/, '')), [code]);
   // The command shown is exactly the command sent: placeholders are displayed with the same
@@ -117,9 +116,19 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const runCommand = () => {
     setRunId(onRun(command));
     setOutputState('idle');
-    // Step mode: Run puts focus in the terminal; move it on to the next block's Run instead.
+    // Run puts focus in the terminal; step mode moves it on to the next block's Run instead.
     // After the last block it stays in the terminal.
-    if (getStepMode() && blockRef.current) focusNextStep(blockRef.current);
+    if (blockRef.current) advanceStep(blockRef.current);
+  };
+  const stepMode = useStepMode();
+  const isCurrent = useCurrentStep(varsScope) === stepId && stepMode && runnable;
+  // Step mode: a click on the block makes it the current step, without running it. Not a click on
+  // one of its controls, the end of a text selection, or the second click of a double-click (Run).
+  const pickStep = (e: MouseEvent<HTMLDivElement>) => {
+    if (!stepMode || !runnable || e.detail > 1) return;
+    if ((e.target as Element).closest('button, input, .var')) return;
+    if (window.getSelection()?.isCollapsed === false) return;
+    focusStep(e.currentTarget, null);
   };
   const copyOutput = () => {
     if (runId === null) return;
@@ -135,7 +144,13 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   };
   const outputLabel = { idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[outputState];
   return (
-    <div className={`code-block${runnable ? ' runnable' : ''}`} ref={blockRef}>
+    <div
+      className={`code-block${runnable ? ' runnable' : ''}`}
+      ref={blockRef}
+      data-step-id={stepId}
+      aria-current={isCurrent ? 'step' : undefined}
+      onClick={pickStep}
+    >
       <div className="code-block-bar">
         <span className="code-lang">{lang || 'text'}</span>
         <span className="code-actions">
@@ -157,6 +172,10 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
                 title={blocked ? blockedTitle : 'Type into terminal and press Enter'}
                 disabled={blocked}
                 onClick={runCommand}
+                // Step mode: tabbing to a Run makes its block the current step, as Enter runs it.
+                onFocus={() => {
+                  if (stepMode && blockRef.current) markStep(blockRef.current);
+                }}
                 // A held Enter would repeat and run block after block; take only the first press.
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && e.repeat) e.preventDefault();
@@ -229,7 +248,7 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
     );
   }
   const commit = (byEnter = false) => {
-    const block = inputRef.current?.closest('.code-block');
+    const block = inputRef.current?.closest<HTMLElement>('.code-block');
     setVar(scope, name, draft.trim());
     setDraft(null);
     // Step mode: after Enter, go on to the block's next empty placeholder, or to Run once all are
@@ -268,11 +287,11 @@ function parsePreChild(children: ReactNode): { lang: string; code: string } | nu
   return { lang, code };
 }
 
-function GuidePre({ children }: ComponentProps<'pre'> & ExtraProps) {
+function GuidePre({ children, ...rest }: ComponentProps<'pre'> & ExtraProps & { 'data-step-id'?: string }) {
   const parsed = parsePreChild(children);
   if (!parsed) return <pre>{children}</pre>;
   if (parsed.lang === 'mermaid') return <MermaidBlock code={parsed.code.replace(/\n$/, '')} />;
-  return <CodeBlock {...parsed} />;
+  return <CodeBlock {...parsed} stepId={rest['data-step-id']} />;
 }
 
 function GuideLink({ href = '', children, node: _node, ...rest }: ComponentProps<'a'> & ExtraProps) {
@@ -376,13 +395,14 @@ const components: Components = { a: GuideLink, pre: GuidePre, img: GuideImage };
 const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : defaultUrlTransform(url));
 
 const remarkPlugins = [remarkGfm, remarkBr, remarkAlert];
+const rehypePlugins = [rehypeStep];
 
 export function Guide({ markdown, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }: Props) {
   const stepMode = useStepMode();
   return (
     <GuideContext.Provider value={{ docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }}>
-      <article className={`guide${stepMode ? ' step-mode' : ''}`}>
-        <Markdown remarkPlugins={remarkPlugins} urlTransform={urlTransform} components={components}>
+      <article className={`guide${stepMode ? ' step-mode' : ''}`} data-step-scope={varsScope}>
+        <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={urlTransform} components={components}>
           {markdown}
         </Markdown>
       </article>

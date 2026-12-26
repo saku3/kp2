@@ -4,7 +4,7 @@ import { DocsPicker } from './DocsPicker';
 import { useEditor, useEditorShown } from './editor';
 import { EditorToggle } from './EditorToggle';
 import { StepToggle } from './StepToggle';
-import { focusFirstStep, getStepMode } from './step';
+import { focusCurrentStep, focusFirstStep, getStepMode, syncStep } from './step';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
 import { TerminalPane, type TerminalHandle } from './TerminalPane';
@@ -26,20 +26,26 @@ export function App() {
     guideRef.current?.scrollTo({ top: 0 });
   }, [docName]);
 
-  // Step mode stays on across documents: once a newly opened document has rendered, put focus on
-  // its first runnable block so Enter starts it. Done once per opening, so a reload of the same
-  // document's contents does not pull focus back to the top.
+  const scope = JSON.stringify([docs.label, docName ?? '']);
   const loaded = !!docName && docName in docs.contents;
+  const contents = loaded ? docs.contents[docName] : null;
+  useEffect(() => {
+    if (contents !== null) syncStep(scope);
+  }, [scope, contents]);
+
+  // Step mode stays on across documents: once a newly opened document has rendered, put focus on
+  // the step it was left at, or its first runnable block, so Enter goes on from there. Done once
+  // per opening, so a reload of the same document's contents does not move focus.
   const stepOpenedDoc = useRef<string | null>(null);
   useEffect(() => {
-    if (!loaded || !getStepMode() || stepOpenedDoc.current === docName) return;
+    if (!loaded || !getStepMode() || stepOpenedDoc.current === scope) return;
     // Marked inside the callback: React StrictMode runs this effect twice and cancels the first frame.
     const id = requestAnimationFrame(() => {
-      stepOpenedDoc.current = docName;
-      focusFirstStep();
+      stepOpenedDoc.current = scope;
+      if (!focusCurrentStep()) focusFirstStep();
     });
     return () => cancelAnimationFrame(id);
-  }, [docName, loaded]);
+  }, [scope, loaded]);
 
   const terminalRef = useRef<TerminalHandle | null>(null);
   const onReady = useCallback((h: TerminalHandle | null) => {
@@ -76,7 +82,7 @@ export function App() {
       <header className="app-header">
         <span className="app-title">Guide</span>
         <DocsPicker docs={docs} canEdit={!!editor?.available} />
-        <StepToggle />
+        <StepToggle scope={scope} />
         <EditorToggle editor={editor} />
       </header>
       <main className="panes">
@@ -87,7 +93,7 @@ export function App() {
           initial={0.45}
           top={
             <section className="pane pane-guide" ref={guideRef}>
-              <Guide markdown={markdown} docName={docName} names={docs.names} varsScope={JSON.stringify([docs.label, docName ?? ''])} onNavigate={selectDoc} resolveAsset={assetUrl} onInsert={insert} onRun={run} runOutput={runOutput} />
+              <Guide markdown={markdown} docName={docName} names={docs.names} varsScope={scope} onNavigate={selectDoc} resolveAsset={assetUrl} onInsert={insert} onRun={run} runOutput={runOutput} />
             </section>
           }
           bottom={
