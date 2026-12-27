@@ -106,6 +106,14 @@ html, body, #root { height: 100%; margin: 0; }
   content: attr(data-line); display: inline-block; width: var(--line-digits); margin-right: 16px;
   text-align: right; color: var(--muted);
 }
+/* Syntax highlighting (highlight.ts), in GitHub's light theme colours. */
+.tok-comment { color: #59636e; }
+.tok-keyword { color: #cf222e; }
+.tok-string { color: #0a3069; }
+.tok-constant { color: #0550ae; }
+.tok-type { color: #953800; }
+.tok-function { color: #6639ba; }
+.tok-tag { color: #116329; }
 /* ```mermaid blocks (Mermaid.tsx): the diagram, or its source while loading / on a syntax error. */
 .mermaid-block { margin: 12px 0; overflow-x: auto; text-align: center; }
 .mermaid-block svg { max-width: 100%; height: auto; }

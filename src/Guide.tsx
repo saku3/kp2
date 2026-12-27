@@ -3,11 +3,13 @@ import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 
 import { openInEditor, parseEditorLink } from './editor';
 import { isBareLink, parsePermalink } from './github';
 import { GithubSnippet } from './GithubSnippet';
+import { fenceLanguage, highlightWithPlaceholders, sliceTokens } from './highlight';
 import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
 import rehypeStep, { isRunnable } from './rehype-step';
+import { Tokens } from './Tokens';
 import { advanceStep, focusStep, getStepMode, markStep, useCurrentStep, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars } from './vars';
 
@@ -93,7 +95,22 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
   const { onInsert, onRun, runOutput, varsScope } = useContext(GuideContext);
   const runnable = isRunnable(lang);
   const values = useVars(varsScope);
-  const segments = useMemo(() => splitPlaceholders(code.replace(/\n$/, '')), [code]);
+  // Literal runs as highlighted tokens, and placeholders. The colours come from the text as written,
+  // so filling in a value does not change them.
+  const segments = useMemo(() => {
+    const text = code.replace(/\n$/, '');
+    const tokens = highlightWithPlaceholders(text, fenceLanguage(lang));
+    let at = 0;
+    return splitPlaceholders(text).map((seg) => {
+      const start = at;
+      if (typeof seg !== 'string') {
+        at += seg.name.length + 4; // {{NAME}}
+        return seg;
+      }
+      at += seg.length;
+      return sliceTokens(tokens, start, at);
+    });
+  }, [lang, code]);
   // The command shown is exactly the command sent: placeholders are displayed with the same
   // values that get substituted, and nothing else is transformed.
   const command = substitute(code.replace(/\n$/, ''), values);
@@ -217,7 +234,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
       >
         <code>
           {segments.map((seg, i) =>
-            typeof seg === 'string' ? seg : <Placeholder key={i} name={seg.name} value={values[seg.name] ?? ''} scope={varsScope} />,
+            Array.isArray(seg) ? <Tokens key={i} tokens={seg} /> : <Placeholder key={i} name={seg.name} value={values[seg.name] ?? ''} scope={varsScope} />,
           )}
         </code>
       </pre>

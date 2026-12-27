@@ -1,5 +1,20 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { fetchLines, parsePermalink } from './github';
+import { fetchLines, parsePermalink, type Lines } from './github';
+import { fileLanguage, highlight, MAX_HIGHLIGHT_CHARS, sliceTokens, tokenLines, type Token } from './highlight';
+import { Tokens } from './Tokens';
+
+/**
+ * Highlight the quoted lines, one token list per line. The grammar reads the file from its top, so
+ * lines that start in the middle of a comment or a string get the right colours; in a file too long
+ * for that, only the quoted lines are read.
+ */
+function highlightLines({ lines, before }: Lines, path: string): Token[][] {
+  const language = fileLanguage(path);
+  const quoted = lines.join('\n');
+  if (before.length + quoted.length > MAX_HIGHLIGHT_CHARS) return tokenLines(highlight(quoted, language));
+  const all = before + quoted;
+  return tokenLines(sliceTokens(highlight(all, language), before.length, all.length));
+}
 
 /**
  * The lines a GitHub permalink points at. Shows `fallback` (the plain link) while loading and when
@@ -9,15 +24,15 @@ import { fetchLines, parsePermalink } from './github';
  * `{{NAME}}` in it is not a placeholder.
  */
 export function GithubSnippet({ href, fallback }: { href: string; fallback: ReactNode }) {
-  const [loaded, setLoaded] = useState<{ href: string; lines: string[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ href: string; lines: string[]; tokens: Token[][] } | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     const link = parsePermalink(href);
     if (!link) return;
     let cancelled = false;
     fetchLines(link).then(
-      (lines) => {
-        if (!cancelled) setLoaded({ href, lines });
+      (found) => {
+        if (!cancelled) setLoaded({ href, lines: found.lines, tokens: highlightLines(found, link.path) });
       },
       () => {}, // the fallback stays
     );
@@ -33,7 +48,7 @@ export function GithubSnippet({ href, fallback }: { href: string; fallback: Reac
 
   const link = parsePermalink(href);
   if (!link || loaded?.href !== href) return fallback;
-  const { lines } = loaded;
+  const { lines, tokens } = loaded;
   const last = link.start + lines.length - 1; // the range may go past the end of the file
   const copy = () => {
     void navigator.clipboard.writeText(lines.join('\n')).then(() => setCopied(true));
@@ -57,10 +72,11 @@ export function GithubSnippet({ href, fallback }: { href: string; fallback: Reac
       </div>
       <pre style={{ '--line-digits': `${String(last).length}ch` } as CSSProperties}>
         <code>
-          {lines.map((line, i) => (
+          {tokens.map((line, i) => (
             // The number is drawn by CSS from data-line, so selecting the code does not select it.
             <span key={i} className="github-line" data-line={link.start + i}>
-              {line + '\n'}
+              <Tokens tokens={line} />
+              {'\n'}
             </span>
           ))}
         </code>
