@@ -106,6 +106,15 @@ html, body, #root { height: 100%; margin: 0; }
   content: attr(data-line); display: inline-block; width: var(--line-digits); margin-right: 16px;
   text-align: right; color: var(--muted);
 }
+/* ```diff blocks (diff.ts). The lines are as wide as the longest one, so the colour still covers them
+   after scrolling sideways. */
+.diff-block pre { padding: 12px 0; }
+.diff-block code { display: block; width: max-content; min-width: 100%; }
+.diff-line { display: block; padding: 0 12px; }
+.diff-add { background: #dafbe1; }
+.diff-del { background: #ffebe9; }
+.diff-hunk { background: #ddf4ff; color: var(--muted); }
+.diff-meta { color: var(--muted); font-weight: 600; }
 /* ```mermaid blocks (Mermaid.tsx): the diagram, or its source while loading / on a syntax error. */
 .mermaid-block { margin: 12px 0; overflow-x: auto; text-align: center; }
 .mermaid-block svg { max-width: 100%; height: auto; }
