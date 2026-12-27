@@ -162,7 +162,7 @@ A GitHub permalink to lines of a file, pasted as is in a paragraph of its own, i
 https://github.com/saku3/kp2/blob/<full commit hash>/src/main.tsx#L1-L10
 ```
 
-The browser fetches the file from `raw.githubusercontent.com`, so this works for public repositories only. When the lines cannot be fetched (a private repository, offline), the plain link is shown.
+The browser fetches the file from `raw.githubusercontent.com`, so this works for public repositories only. When the lines cannot be fetched (a private repository, offline, no answer within 10 seconds), the file is larger than 5 MiB, or the range is longer than 500 lines, the plain link is shown.
 Links written as `[text](url)`, links within a sentence or a tight list, links to a branch, and links without `#L…` stay links. The quoted code has only a **Copy** button, no **Run** or **Insert**.
 
 GitHub-style alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) are rendered as coloured callouts.

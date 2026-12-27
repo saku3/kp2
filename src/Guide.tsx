@@ -284,7 +284,9 @@ function GuideParagraph({ node, ...rest }: ComponentProps<'p'> & ExtraProps) {
   if (only?.type !== 'element' || only.tagName !== 'a') return paragraph;
   const href = String(only.properties.href ?? '');
   const text = only.children.length === 1 && only.children[0].type === 'text' ? only.children[0].value : '';
-  if (!isBareLink(text, href) || !parsePermalink(href)) return paragraph;
+  const { start, end } = only.position ?? {};
+  const sourceLength = (end?.offset ?? 0) - (start?.offset ?? 0);
+  if (!isBareLink(text, href, sourceLength) || !parsePermalink(href)) return paragraph;
   return <GithubSnippet href={href} fallback={paragraph} />;
 }
 

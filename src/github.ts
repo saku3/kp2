@@ -40,8 +40,12 @@ export function parsePermalink(href: string): Permalink | null {
   };
 }
 
-/** Whether a link shows its own URL, i.e. was pasted as is rather than written as `[text](url)`. */
-export function isBareLink(text: string, href: string): boolean {
+/**
+ * Whether a link was pasted as is (or as `<url>`) rather than written as `[text](url)`.
+ * `sourceLength` is the length of the link in the Markdown source, which also tells `[url](url)` apart.
+ */
+export function isBareLink(text: string, href: string, sourceLength: number): boolean {
+  if (sourceLength > text.length + 2) return false; // more than the URL and "<>"
   return safeDecode(text) === safeDecode(href); // the href is percent-encoded by the parser, the text is not
 }
 
@@ -53,24 +57,70 @@ function safeDecode(s: string): string {
   }
 }
 
-// A permalink's content never changes, so each file is fetched once per page load. This also keeps
-// live reload (every save of the runbook) from requesting the same files again.
-const files = new Map<string, Promise<string>>();
+// Only a few lines are shown, but GitHub serves whole files. Past these limits the link stays a link.
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_LINES = 500;
+const FETCH_TIMEOUT_MS = 10_000;
+/** Total size of the files kept in memory; the oldest are dropped first. */
+const MAX_CACHE_BYTES = 50 * 1024 * 1024;
+
+// A permalink's content never changes, so a file is kept once fetched. Several links to one file
+// then share a request, and live reload (every save of the runbook) does not repeat it.
+const files = new Map<string, { text: Promise<string>; bytes: number }>();
 
 function fetchFile(rawUrl: string): Promise<string> {
-  let file = files.get(rawUrl);
-  if (!file) {
-    file = fetch(rawUrl, { credentials: 'omit', referrerPolicy: 'no-referrer' }).then((res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.text();
-    });
-    files.set(rawUrl, file);
-    file.catch(() => files.delete(rawUrl)); // try again the next time the link is shown
-  }
-  return file;
+  const cached = files.get(rawUrl);
+  if (cached) return cached.text;
+  const body = download(rawUrl);
+  const file = { text: body.then((b) => b.text), bytes: 0 };
+  files.set(rawUrl, file);
+  body.then(
+    ({ bytes }) => {
+      file.bytes = bytes;
+      trimCache();
+    },
+    () => files.delete(rawUrl), // try again the next time the link is shown
+  );
+  return file.text;
 }
 
-/** The lines a permalink points at. Rejects if the file cannot be read, is binary or is too short. */
+function trimCache(): void {
+  let total = 0;
+  for (const { bytes } of files.values()) total += bytes;
+  for (const [url, { bytes }] of files) {
+    if (total <= MAX_CACHE_BYTES) return;
+    if (bytes === 0) continue; // still loading, or empty
+    files.delete(url);
+    total -= bytes;
+  }
+}
+
+/** Fetch a text file, giving up as soon as it turns out to be too large. */
+async function download(rawUrl: string): Promise<{ text: string; bytes: number }> {
+  const res = await fetch(rawUrl, {
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), // covers reading the body too
+  });
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  // Counted while reading: Content-Length is the compressed size, and may be missing.
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return { text: text + decoder.decode(), bytes };
+    bytes += value.byteLength;
+    if (bytes > MAX_FILE_BYTES) {
+      void reader.cancel();
+      throw new Error('file too large');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/** The lines a permalink points at. Rejects if the file cannot be read, is binary, or a limit is exceeded. */
 export async function fetchLines({ rawUrl, start, end }: Permalink): Promise<string[]> {
   const text = await fetchFile(rawUrl);
   if (text.includes('\0')) throw new Error('binary file');
@@ -78,5 +128,6 @@ export async function fetchLines({ rawUrl, start, end }: Permalink): Promise<str
   if (all[all.length - 1] === '') all.pop(); // the final newline does not start another line
   const lines = all.slice(start - 1, end);
   if (lines.length === 0) throw new Error('no such line');
+  if (lines.length > MAX_LINES) throw new Error('too many lines');
   return lines;
 }
