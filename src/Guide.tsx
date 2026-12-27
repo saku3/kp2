@@ -9,7 +9,7 @@ import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
-import rehypeStep, { isRunnable } from './rehype-step';
+import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
 import { Tokens } from './Tokens';
 import { advanceStep, focusStep, getStepMode, markStep, useCurrentStep, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
@@ -324,8 +324,7 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
 /** Extract { lang, code } from the <code> element react-markdown puts inside <pre>. */
 function parsePreChild(children: ReactNode): { lang: string; code: string } | null {
   if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return null;
-  const className = children.props.className ?? '';
-  const lang = /language-([\w-]+)/.exec(className)?.[1]?.toLowerCase() ?? '';
+  const lang = codeLanguage(children.props.className ?? '');
   const raw = children.props.children;
   const code = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join('') : '';
   return { lang, code };
