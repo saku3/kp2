@@ -165,6 +165,8 @@ https://github.com/saku3/kp2/blob/<full commit hash>/src/main.tsx#L1-L10
 The browser fetches the file from `raw.githubusercontent.com`, so this works for public repositories only. When the lines cannot be fetched (a private repository, offline, no answer within 10 seconds), the file is larger than 5 MiB, or the range is longer than 500 lines, the plain link is shown.
 Links written as `[text](url)`, links within a sentence or a tight list, links to a branch, and links without `#L…` stay links. The quoted code has only a **Copy** button, no **Run** or **Insert**.
 
+Code blocks are syntax-highlighted by the language written after the opening ` ``` ` (`rust`, `go`, `c`, `bash`, `json`, `yaml`, `toml`, `dockerfile`, …), and lines quoted from GitHub by the file's name. A block without a language, or with an unknown one, is shown in one colour.
+
 GitHub-style alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) are rendered as coloured callouts.
 
 Relative image paths (`![Diagram](./img/arch.png)`) are resolved from the runbook too, and images inside the same folder (png / jpg / gif / svg / webp / avif) are shown.
@@ -248,6 +250,8 @@ src/TerminalPane.tsx      xterm.js + fit addon + resize/copy/paste
 src/Guide.tsx             Markdown rendering, the Copy / Insert / Run buttons and link handling
 src/github.ts             Parsing GitHub permalinks and fetching the lines they point at
 src/GithubSnippet.tsx     The quoted lines of a GitHub permalink
+src/highlight.ts          Splitting code into coloured tokens (lowlight / highlight.js)
+src/Tokens.tsx            Drawing those tokens
 src/docs.ts               Runbook store (server-backed and File System Access API), runbook selection, favorites
 src/DocsPicker.tsx        Folder / runbook selector in the header and the folder panel
 src/editor.ts             Editor availability, show/hide state, vscode: link handling

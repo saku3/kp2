@@ -4,11 +4,13 @@ import { diffKinds } from './diff';
 import { openInEditor, parseEditorLink } from './editor';
 import { isBareLink, parsePermalink } from './github';
 import { GithubSnippet } from './GithubSnippet';
+import { fenceLanguage, highlightWithPlaceholders, sliceTokens, type Token } from './highlight';
 import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
-import rehypeStep, { isRunnable } from './rehype-step';
+import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
+import { Tokens } from './Tokens';
 import { advanceStep, focusStep, getStepMode, markStep, useCurrentStep, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
 
@@ -94,7 +96,22 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
   const { onInsert, onRun, runOutput, varsScope } = useContext(GuideContext);
   const runnable = isRunnable(lang);
   const values = useVars(varsScope);
-  const segments = useMemo(() => splitPlaceholders(code.replace(/\n$/, '')), [code]);
+  // Literal runs as highlighted tokens, and placeholders. The colours come from the text as written,
+  // so filling in a value does not change them.
+  const segments = useMemo(() => {
+    const text = code.replace(/\n$/, '');
+    const tokens = highlightWithPlaceholders(text, fenceLanguage(lang));
+    let at = 0;
+    return splitPlaceholders(text).map((seg) => {
+      const start = at;
+      if (typeof seg !== 'string') {
+        at += seg.name.length + 4; // {{NAME}}
+        return seg;
+      }
+      at += seg.length;
+      return sliceTokens(tokens, start, at);
+    });
+  }, [lang, code]);
   // A ```diff block is drawn line by line. The kinds come from the text as written, so a
   // placeholder's value never changes a line's colour.
   const diffLines = useMemo(() => {
@@ -103,10 +120,12 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
     const kinds = diffKinds(lines);
     return lines.map((line, i) => ({ kind: kinds[i], segments: splitPlaceholders(line) }));
   }, [lang, code]);
-  const renderSegments = (segs: Segment[]) =>
-    segs.map((seg, i) =>
-      typeof seg === 'string' ? seg : <Placeholder key={i} name={seg.name} value={values[seg.name] ?? ''} scope={varsScope} />,
-    );
+  const renderSegments = (segs: (Segment | Token[])[]) =>
+    segs.map((seg, i) => {
+      if (typeof seg === 'string') return seg;
+      if (Array.isArray(seg)) return <Tokens key={i} tokens={seg} />;
+      return <Placeholder key={i} name={seg.name} value={values[seg.name] ?? ''} scope={varsScope} />;
+    });
   // The command shown is exactly the command sent: placeholders are displayed with the same
   // values that get substituted, and nothing else is transformed.
   const command = substitute(code.replace(/\n$/, ''), values);
@@ -305,8 +324,7 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
 /** Extract { lang, code } from the <code> element react-markdown puts inside <pre>. */
 function parsePreChild(children: ReactNode): { lang: string; code: string } | null {
   if (!isValidElement<{ className?: string; children?: ReactNode }>(children)) return null;
-  const className = children.props.className ?? '';
-  const lang = /language-([\w-]+)/.exec(className)?.[1]?.toLowerCase() ?? '';
+  const lang = codeLanguage(children.props.className ?? '');
   const raw = children.props.children;
   const code = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join('') : '';
   return { lang, code };

@@ -165,6 +165,8 @@ https://github.com/saku3/kp2/blob/<完全なコミットハッシュ>/src/main.t
 ファイルはブラウザが `raw.githubusercontent.com` から取得するので、対象は public リポジトリだけです。取得できないとき (private リポジトリ、オフライン、10 秒以内に応答がないなど)、ファイルが 5 MiB を超えるとき、範囲が 500 行を超えるときは、通常のリンクのまま表示します。
 `[表示名](url)` と書いたリンク、文中や詰めて書いたリスト内のリンク、ブランチへのリンク、`#L…` のないリンクは展開しません。展開したコードに付くのは **Copy** だけで、**Run** と **Insert** は付きません。
 
+コードブロックは、先頭の ` ``` ` の後に書いた言語 (`rust`、`go`、`c`、`bash`、`json`、`yaml`、`toml`、`dockerfile` など) でシンタックスハイライトされます。GitHub から展開した行は、ファイル名から言語を判定します。言語を書いていないブロックと、対応していない言語のブロックは単色で表示されます。
+
 GitHub と同じ書き方のアラート (`> [!NOTE]`、`> [!TIP]`、`> [!IMPORTANT]`、`> [!WARNING]`、`> [!CAUTION]`) は色付きの囲みで表示されます。
 
 画像 (`![構成図](./img/arch.png)`) の相対パスも手順書の場所から解決され、同じフォルダ内の画像 (png / jpg / gif / svg / webp / avif) が表示されます。
@@ -248,6 +250,8 @@ src/TerminalPane.tsx      xterm.js + fit addon + resize/copy/paste
 src/Guide.tsx             Markdown レンダリングと Copy / Insert / Run、リンク処理
 src/github.ts             GitHub の permalink の解釈と該当行の取得
 src/GithubSnippet.tsx     GitHub の permalink が指すコードの表示
+src/highlight.ts          コードを色付きのトークンに分ける処理 (lowlight / highlight.js)
+src/Tokens.tsx            そのトークンの描画
 src/docs.ts               手順書ストア (サーバー経由 / File System Access API の 2 系統)、手順書の選択、お気に入り
 src/DocsPicker.tsx        ヘッダーのフォルダ / 手順書セレクタとフォルダ選択パネル
 src/editor.ts             エディタの稼働状態、表示のオン / オフ、vscode: リンクの解釈

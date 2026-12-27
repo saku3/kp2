@@ -120,8 +120,14 @@ async function download(rawUrl: string): Promise<{ text: string; bytes: number }
   }
 }
 
+export interface Lines {
+  lines: string[];
+  /** Everything above them in the file, ending with a newline unless empty. */
+  before: string;
+}
+
 /** The lines a permalink points at. Rejects if the file cannot be read, is binary, or a limit is exceeded. */
-export async function fetchLines({ rawUrl, start, end }: Permalink): Promise<string[]> {
+export async function fetchLines({ rawUrl, start, end }: Permalink): Promise<Lines> {
   const text = await fetchFile(rawUrl);
   if (text.includes('\0')) throw new Error('binary file');
   const all = text.split(/\r?\n/);
@@ -129,5 +135,5 @@ export async function fetchLines({ rawUrl, start, end }: Permalink): Promise<str
   const lines = all.slice(start - 1, end);
   if (lines.length === 0) throw new Error('no such line');
   if (lines.length > MAX_LINES) throw new Error('too many lines');
-  return lines;
+  return { lines, before: all.slice(0, start - 1).map((line) => line + '\n').join('') };
 }

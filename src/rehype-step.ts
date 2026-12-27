@@ -15,6 +15,15 @@ interface Node {
   children?: Node[];
 }
 
+/**
+ * The language of a code block, from the class react-markdown gives its <code>: the word after the
+ * opening ```, in lower case. Includes "c++" and "c#", and stops at what some tools append to it,
+ * as in "rust,ignore" or "bash{1,3}".
+ */
+export function codeLanguage(className: string): string {
+  return /language-([\w+#-]+)/.exec(className)?.[1]?.toLowerCase() ?? '';
+}
+
 const RUNNABLE = new Set(['bash', 'sh', 'shell']);
 
 export function isRunnable(lang: string): boolean {
@@ -24,7 +33,7 @@ export function isRunnable(lang: string): boolean {
 function runnableCode(pre: Node): string | null {
   const code = pre.children?.[0];
   if (code?.tagName !== 'code' || !Array.isArray(code.properties?.className)) return null;
-  const lang = /language-([\w-]+)/.exec(code.properties.className.join(' '))?.[1]?.toLowerCase() ?? '';
+  const lang = codeLanguage(code.properties.className.join(' '));
   return isRunnable(lang) ? (code.children ?? []).map((c) => c.value ?? '').join('') : null;
 }
 
