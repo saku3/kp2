@@ -37,8 +37,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Cross-built on Intel: the arm64 macOS runners are often short of capacity. The first
+          # v0.2.1 release run failed because none was assigned within 15 minutes.
           - target: aarch64-apple-darwin
-            os: macos-15
+            os: macos-15-intel
           - target: x86_64-apple-darwin
             os: macos-15-intel
           - target: x86_64-unknown-linux-musl
@@ -82,7 +84,14 @@ jobs:
       - name: Package
         run: |
           bin="server/target/${{ matrix.target }}/release/kp2"
-          "$bin" --version
+          if [ "${{ matrix.target }}" = aarch64-apple-darwin ]; then
+            # An Intel Mac cannot run it. Check the architecture, and the signature, without which
+            # Apple silicon refuses to start a binary.
+            lipo "$bin" -verify_arch arm64
+            codesign --verify --verbose "$bin"
+          else
+            "$bin" --version
+          fi
           tar -C "$(dirname "$bin")" -czf "$ARCHIVE" kp2
           shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256"
           cat "$ARCHIVE.sha256"
