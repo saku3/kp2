@@ -46,8 +46,8 @@ const KINDS: Record<string, TokenKind> = {
 export function fenceLanguage(lang: string): string | null {
   // To highlight.js "shell" is a session with prompts; in a runbook it is a script, like "bash".
   if (lang === 'shell') return 'bash';
-  // Its lines are not code in one language, and a partly coloured diff is harder to read.
-  if (lang === 'diff' || lang === 'patch') return null;
+  // A diff is coloured by line instead (diff.ts).
+  if (lang === 'diff') return null;
   return lang && lowlight.registered(lang) ? lang : null;
 }
 

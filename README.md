@@ -173,6 +173,14 @@ Relative image paths (`![Diagram](./img/arch.png)`) are resolved from the runboo
 
 ` ```mermaid ` code blocks are drawn as [Mermaid](https://mermaid.js.org/) diagrams. On a syntax error the source is shown along with the error message.
 
+` ```diff ` code blocks are coloured by line, as on GitHub: `+` green, `-` red, `@@` blue.
+
+```diff
+ "process": {
+-  "terminal": true,
++  "terminal": false,
+```
+
 The server only serves `.md` files under the chosen directory; `..` and similar tricks cannot escape it.
 
 Every code block has a **Copy** button that copies its content to the clipboard.

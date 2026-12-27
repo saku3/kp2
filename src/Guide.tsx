@@ -1,9 +1,10 @@
 import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type MouseEvent, type SyntheticEvent } from 'react';
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown';
+import { diffKinds } from './diff';
 import { openInEditor, parseEditorLink } from './editor';
 import { isBareLink, parsePermalink } from './github';
 import { GithubSnippet } from './GithubSnippet';
-import { fenceLanguage, highlightWithPlaceholders, sliceTokens } from './highlight';
+import { fenceLanguage, highlightWithPlaceholders, sliceTokens, type Token } from './highlight';
 import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
@@ -11,7 +12,7 @@ import remarkBr from './remark-br';
 import rehypeStep, { isRunnable } from './rehype-step';
 import { Tokens } from './Tokens';
 import { advanceStep, focusStep, getStepMode, markStep, useCurrentStep, useStepMode } from './step';
-import { missingVars, setVar, splitPlaceholders, substitute, useVars } from './vars';
+import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
 
 interface Props {
   markdown: string;
@@ -111,6 +112,20 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
       return sliceTokens(tokens, start, at);
     });
   }, [lang, code]);
+  // A ```diff block is drawn line by line. The kinds come from the text as written, so a
+  // placeholder's value never changes a line's colour.
+  const diffLines = useMemo(() => {
+    if (lang !== 'diff') return null;
+    const lines = code.replace(/\n$/, '').split('\n');
+    const kinds = diffKinds(lines);
+    return lines.map((line, i) => ({ kind: kinds[i], segments: splitPlaceholders(line) }));
+  }, [lang, code]);
+  const renderSegments = (segs: (Segment | Token[])[]) =>
+    segs.map((seg, i) => {
+      if (typeof seg === 'string') return seg;
+      if (Array.isArray(seg)) return <Tokens key={i} tokens={seg} />;
+      return <Placeholder key={i} name={seg.name} value={values[seg.name] ?? ''} scope={varsScope} />;
+    });
   // The command shown is exactly the command sent: placeholders are displayed with the same
   // values that get substituted, and nothing else is transformed.
   const command = substitute(code.replace(/\n$/, ''), values);
@@ -169,7 +184,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
   const outputLabel = { idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[outputState];
   return (
     <div
-      className={`code-block${runnable ? ' runnable' : ''}`}
+      className={`code-block${runnable ? ' runnable' : ''}${diffLines ? ' diff-block' : ''}`}
       ref={blockRef}
       data-step-id={stepId}
       aria-current={isCurrent ? 'step' : undefined}
@@ -233,9 +248,14 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
         }
       >
         <code>
-          {segments.map((seg, i) =>
-            Array.isArray(seg) ? <Tokens key={i} tokens={seg} /> : <Placeholder key={i} name={seg.name} value={values[seg.name] ?? ''} scope={varsScope} />,
-          )}
+          {diffLines
+            ? diffLines.map((line, i) => (
+                <span key={i} className={`diff-line diff-${line.kind}`}>
+                  {renderSegments(line.segments)}
+                  {'\n'}
+                </span>
+              ))
+            : renderSegments(segments)}
         </code>
       </pre>
     </div>
