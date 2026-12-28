@@ -8,8 +8,8 @@ type Result = { href: string } & ({ lines: string[]; tokens: Token[][] } | { err
 
 interface Props {
   href: string;
-  /** Changes whenever the runbook is read again, which reads the lines again too. */
-  revision: unknown;
+  /** Changes when the runbook is read again or switched, which reads the lines again too. */
+  revision: number | undefined;
   /** The link that opens the file in the editor, showing `text`. */
   renderLink: (text?: string) => ReactNode;
 }

@@ -12,4 +12,6 @@ it('says why lines cannot be shown', () => {
   expect(() => pickLines('', 1, 1)).toThrow('no such line: the file has 0');
   expect(() => pickLines('a\0', 1, 1)).toThrow('binary file');
   expect(() => pickLines('x\n'.repeat(501), 1, 501)).toThrow('too many lines');
+  expect(pickLines('x\n'.repeat(501), 1, 500).lines).toHaveLength(500);
+  expect(pickLines('x\n'.repeat(500), 1, 1000).lines).toHaveLength(500); // only lines that exist count
 });

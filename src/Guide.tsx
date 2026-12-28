@@ -18,8 +18,8 @@ import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segme
 
 interface Props {
   markdown: string;
-  /** Changes whenever a document is read again, even with the same text; see LocalSnippet. */
-  revision: unknown;
+  /** Changes when this document is read again, even with the same text, or another is shown; see LocalSnippet. */
+  revision: number | undefined;
   /** Relative path of the document being shown, e.g. "k8s/setup.md". */
   docName: string | null;
   /** All documents in the current folder; relative links to one of them switch documents. */
@@ -86,7 +86,7 @@ export function resolveDirLink(docName: string | null, href: string, names: stri
 // "Copied" label and any text selection.
 type GuideContextValue = Omit<Props, 'markdown'>;
 const GuideContext = createContext<GuideContextValue>({
-  revision: null,
+  revision: undefined,
   docName: null,
   names: [],
   varsScope: '',

@@ -174,7 +174,7 @@ A GitHub permalink to lines of a file, pasted as is in a paragraph of its own, i
 https://github.com/saku3/kp2/blob/<full commit hash>/src/main.tsx#L1-L10
 ```
 
-The browser fetches the file from `raw.githubusercontent.com`, so this works for public repositories only. When the lines cannot be fetched (a private repository, offline, no answer within 10 seconds), the file is larger than 5 MiB, or the range is longer than 500 lines, the plain link is shown.
+The browser fetches the file from `raw.githubusercontent.com`, so this works for public repositories only. When the lines cannot be fetched (a private repository, offline, no answer within 10 seconds), the file is larger than 5 MiB, or the range has more than 500 lines of the file, the plain link is shown.
 Links written as `[text](url)`, links within a sentence or a tight list, links to a branch, and links without `#L…` stay links. The quoted code has only a **Copy** button, no **Run** or **Insert**.
 
 #### Embedding code from the workspace
@@ -186,10 +186,10 @@ A `vscode:` link with lines, written as `<…>` in a paragraph of its own, is re
 ```
 
 - The path is relative to the workspace (`--workspace`), or absolute as long as the file is inside it. A path that leaves the workspace, also through a symlink, is refused. Write a space as `%20`, `?` as `%3F` and `#` as `%23`
-- `#L10` embeds one line, and `#L10-L30` a range of up to 500 lines
+- `#L10` embeds one line, and `#L10-L30` a range. A range may go past the end of the file, but can hold at most 500 lines of it
 - Clicking the file name opens the editor at the first line. The code is shown even without code-server
-- The file is read again when the runbook is saved, or with the **Reload** button. Saving the code itself does not update the page
-- When the lines cannot be read (a missing or binary file, one larger than 5 MiB, no such line), the link is shown with the reason
+- The file is read again when the runbook is opened or saved, or with the **Reload** button. Saving the code itself does not update the page
+- When the lines cannot be read (a missing or binary file, lines that are not UTF-8, a file larger than 5 MiB, no such line, more than 500 lines), the link is shown with the reason
 - Links written as `[text](vscode:…)`, links within a sentence or a tight list, and links without lines stay links
 - What follows a `?` in the path is reserved for future options. Such a link is not embedded for now
 

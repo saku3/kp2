@@ -418,6 +418,37 @@ mod tests {
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
     }
 
+    /// A trailing space is part of the name, both for embedding a file and for opening it.
+    #[tokio::test]
+    async fn embedding_and_opening_mean_the_same_file() {
+        let s = signed_in_state(false).await;
+        let c = cookie();
+        let name = format!("kp2-test-space-{} ", std::process::id());
+        let file = s.workspace.join(&name);
+        std::fs::write(&file, "x").unwrap();
+        let mut found = Vec::new();
+        for name in [name.as_str(), name.trim_end()] {
+            let uri = format!("/api/code?file={}", util::percent_encode(name));
+            let code = send(&s, get(&uri, &[(header::COOKIE, &c)])).await;
+            let req = Request::post("/api/open")
+                .header(header::COOKIE, &c)
+                .header(header::ORIGIN, OWN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::json!({ "file": name }).to_string()))
+                .unwrap();
+            found.push((code.status(), send(&s, req).await.status()));
+        }
+        std::fs::remove_file(&file).unwrap();
+        // No editor runs in the tests: 503 means that the file was found.
+        assert_eq!(
+            found,
+            [
+                (StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE),
+                (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND),
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn requests_with_the_cookie_pass() {
         let s = signed_in_state(false).await;

@@ -1,7 +1,7 @@
 //! Source files of the workspace, for the lines a runbook embeds with `<vscode:path#L10-L30>`.
 use crate::{
     AppState,
-    util::{ApiError, normalize},
+    util::{ApiError, workspace_path},
 };
 use axum::{
     extract::{Query, State},
@@ -27,12 +27,12 @@ pub struct CodeQuery {
 /// canonicalized before comparing, so a symlink cannot lead out of the workspace, and a workspace
 /// that is itself reached through a symlink (`/tmp` on macOS) still contains its files.
 ///
-/// ".." is resolved lexically first, as in `/api/open`, so both take a path to mean the same file.
+/// ".." is resolved lexically first (`workspace_path`), as when the file is opened in the editor.
 async fn resolve(workspace: &Path, file: &str) -> Result<PathBuf, ApiError> {
     if file.is_empty() || file.contains('\0') {
         return Err(ApiError::bad("Invalid file name"));
     }
-    let given = normalize(&workspace.join(file));
+    let given = workspace_path(workspace, file);
     let root = tokio::fs::canonicalize(workspace)
         .await
         .map_err(|e| ApiError::internal(format!("Cannot read the workspace: {e}")))?;
