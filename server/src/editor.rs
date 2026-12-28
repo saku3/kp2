@@ -2,7 +2,7 @@
 //! GET /api/editor -> { available, url, workspace }; POST /api/open { file, line? }.
 use crate::{
     AppState,
-    util::{ApiError, home, percent_encode},
+    util::{ApiError, home, percent_encode, workspace_path},
 };
 use axum::{Json, extract::State};
 use serde::Deserialize;
@@ -153,7 +153,7 @@ pub async fn open(
     State(state): State<Arc<AppState>>,
     Json(req): Json<OpenRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    if req.file.trim().is_empty() {
+    if req.file.is_empty() {
         return Err(ApiError::bad("file is required"));
     }
     let line = match req.line {
@@ -161,7 +161,7 @@ pub async fn open(
         Some(Value::Number(n)) if n.as_u64().is_some_and(|v| v > 0) => n.as_u64(),
         Some(_) => return Err(ApiError::bad("line must be a positive integer")),
     };
-    let full = crate::util::normalize(&state.workspace.join(req.file.trim()));
+    let full = workspace_path(&state.workspace, &req.file);
     if !full.is_file() {
         return Err(ApiError::not_found(format!(
             "Not a file: {}",

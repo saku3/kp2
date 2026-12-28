@@ -7,11 +7,13 @@
 //!   GET/POST /auth                 sign in: one-time link or the access token form (auth.rs)
 //!   GET  /ws                       terminal (WebSocket wire protocol, see pty.rs)
 //!   GET  /api/docs, /api/doc       markdown (and its images) from any local folder (docs.rs)
+//!   GET  /api/code                a source file of the workspace, for embedded lines (code.rs)
 //!   GET/PUT /api/favorites         pinned folders / documents (favorites.rs)
 //!   GET  /api/editor, POST /api/open   code-server integration (editor.rs)
 //!   GET  /api/events               server-sent events: docs:changed, favorites:changed
 //!   /*                             the built frontend (../dist, embedded)
 mod auth;
+mod code;
 mod docs;
 mod editor;
 mod events;
@@ -211,6 +213,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/ws", get(pty::ws_handler))
         .route("/api/docs", get(docs::list))
         .route("/api/doc", get(docs::read))
+        .route("/api/code", get(code::read))
         .route(
             "/api/favorites",
             get(favorites::get_all).put(favorites::put_all),
@@ -387,6 +390,63 @@ mod tests {
         )
         .await;
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn workspace_files_are_served_as_plain_text() {
+        let s = signed_in_state(false).await;
+        let c = cookie();
+        let name = format!("kp2-test-{}.html", std::process::id());
+        let file = s.workspace.join(&name);
+        std::fs::write(&file, "<script></script>").unwrap();
+        let uri = format!("/api/code?file={name}");
+        let unsigned = send(&s, get(&uri, &[])).await;
+        let res = send(&s, get(&uri, &[(header::COOKIE, &c)])).await;
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(unsigned.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers()[header::CONTENT_TYPE],
+            "text/plain; charset=utf-8"
+        );
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+        let res = send(
+            &s,
+            get("/api/code?file=/etc/passwd", &[(header::COOKIE, &c)]),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    /// A trailing space is part of the name, both for embedding a file and for opening it.
+    #[tokio::test]
+    async fn embedding_and_opening_mean_the_same_file() {
+        let s = signed_in_state(false).await;
+        let c = cookie();
+        let name = format!("kp2-test-space-{} ", std::process::id());
+        let file = s.workspace.join(&name);
+        std::fs::write(&file, "x").unwrap();
+        let mut found = Vec::new();
+        for name in [name.as_str(), name.trim_end()] {
+            let uri = format!("/api/code?file={}", util::percent_encode(name));
+            let code = send(&s, get(&uri, &[(header::COOKIE, &c)])).await;
+            let req = Request::post("/api/open")
+                .header(header::COOKIE, &c)
+                .header(header::ORIGIN, OWN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(serde_json::json!({ "file": name }).to_string()))
+                .unwrap();
+            found.push((code.status(), send(&s, req).await.status()));
+        }
+        std::fs::remove_file(&file).unwrap();
+        // No editor runs in the tests: 503 means that the file was found.
+        assert_eq!(
+            found,
+            [
+                (StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE),
+                (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND),
+            ]
+        );
     }
 
     #[tokio::test]

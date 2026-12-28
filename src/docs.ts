@@ -26,6 +26,8 @@ export interface DocsState {
   label: string;
   names: string[];
   contents: Record<string, string>;
+  /** A number for each loaded document, new every time it is read, and never shared by two of them. */
+  revisions: Record<string, number>;
   /** The document currently shown (always one of `names` when names is non-empty). */
   docName: string | null;
   loading: boolean;
@@ -47,6 +49,8 @@ interface Store {
   fileHandles: Map<string, FileSystemFileHandle>;
   lastModified: Map<string, number>;
   inflight: Set<string>;
+  /** How many times a document was read; gives the next revision. */
+  loads: number;
   pollTimer: number | null;
   initialized: boolean;
   /** Document to select once the next folder finishes loading. */
@@ -63,6 +67,7 @@ const initialState: DocsState = {
   label: '',
   names: [],
   contents: {},
+  revisions: {},
   docName: null,
   loading: false,
   error: null,
@@ -79,6 +84,7 @@ const store: Store = import.meta.hot?.data.store ?? {
   fileHandles: new Map(),
   lastModified: new Map(),
   inflight: new Set(),
+  loads: 0,
   pollTimer: null,
   initialized: false,
   pendingDoc: null,
@@ -86,6 +92,7 @@ const store: Store = import.meta.hot?.data.store ?? {
 // A store left behind by an older version of this module may lack newer fields.
 store.state = { ...initialState, ...store.state };
 store.pendingDoc ??= null;
+store.loads ??= 0;
 if (import.meta.hot) import.meta.hot.data.store = store;
 
 function setState(patch: Partial<DocsState>): void {
@@ -285,7 +292,12 @@ export async function loadDoc(name: string, force = false): Promise<void> {
       store.lastModified.set(name, file.lastModified);
       text = await file.text();
     }
-    if (store.state.source === s.source) setState({ contents: { ...store.state.contents, [name]: text } });
+    if (store.state.source === s.source) {
+      setState({
+        contents: { ...store.state.contents, [name]: text },
+        revisions: { ...store.state.revisions, [name]: ++store.loads },
+      });
+    }
   } catch (err) {
     setState({ error: `Cannot load ${name}: ${(err as Error).message}` });
   } finally {

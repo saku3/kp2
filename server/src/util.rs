@@ -66,6 +66,12 @@ pub fn normalize(p: &Path) -> PathBuf {
     out
 }
 
+/// The path a runbook means by `file`: relative to the workspace, or absolute. Taken as is, spaces
+/// included. Embedding code and opening it in the editor both use this, so they mean the same file.
+pub fn workspace_path(workspace: &Path, file: &str) -> PathBuf {
+    normalize(&workspace.join(file))
+}
+
 pub fn percent_encode(s: &str) -> String {
     use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
     utf8_percent_encode(s, NON_ALPHANUMERIC).to_string()

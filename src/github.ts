@@ -1,4 +1,5 @@
 // GitHub permalinks to lines of a file in a public repository, and fetching those lines.
+import { pickLines, type Lines } from './lines';
 
 export interface Permalink {
   /** "owner/repo" */
@@ -49,7 +50,7 @@ export function isBareLink(text: string, href: string, sourceLength: number): bo
   return safeDecode(text) === safeDecode(href); // the href is percent-encoded by the parser, the text is not
 }
 
-function safeDecode(s: string): string {
+export function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s);
   } catch {
@@ -59,7 +60,6 @@ function safeDecode(s: string): string {
 
 // Only a few lines are shown, but GitHub serves whole files. Past these limits the link stays a link.
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_LINES = 500;
 const FETCH_TIMEOUT_MS = 10_000;
 /** Total size of the files kept in memory; the oldest are dropped first. */
 const MAX_CACHE_BYTES = 50 * 1024 * 1024;
@@ -120,20 +120,7 @@ async function download(rawUrl: string): Promise<{ text: string; bytes: number }
   }
 }
 
-export interface Lines {
-  lines: string[];
-  /** Everything above them in the file, ending with a newline unless empty. */
-  before: string;
-}
-
 /** The lines a permalink points at. Rejects if the file cannot be read, is binary, or a limit is exceeded. */
 export async function fetchLines({ rawUrl, start, end }: Permalink): Promise<Lines> {
-  const text = await fetchFile(rawUrl);
-  if (text.includes('\0')) throw new Error('binary file');
-  const all = text.split(/\r?\n/);
-  if (all[all.length - 1] === '') all.pop(); // the final newline does not start another line
-  const lines = all.slice(start - 1, end);
-  if (lines.length === 0) throw new Error('no such line');
-  if (lines.length > MAX_LINES) throw new Error('too many lines');
-  return { lines, before: all.slice(0, start - 1).map((line) => line + '\n').join('') };
+  return pickLines(await fetchFile(rawUrl), start, end);
 }
