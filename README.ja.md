@@ -54,6 +54,18 @@ npm run dev
 
 kp2 がログに出す `sign in:` のリンク (`http://127.0.0.1:5173/auth?code=…`) をブラウザで開いてください。[サインイン](#サインイン) を参照。
 
+### テスト
+
+```bash
+npm test
+```
+
+```bash
+cargo test --manifest-path server/Cargo.toml
+```
+
+`npm test` は [Vitest](https://vitest.dev/) でフロントエンドのテスト (`src/*.test.ts`) を実行します。Node.js 22.12 以上が必要です。対象は、diff や GitHub の permalink の解釈など、ブラウザなしで動く関数です。
+
 ### 単一バイナリで動かす
 
 ```bash
