@@ -177,7 +177,32 @@ https://github.com/saku3/kp2/blob/<full commit hash>/src/main.tsx#L1-L10
 The browser fetches the file from `raw.githubusercontent.com`, so this works for public repositories only. When the lines cannot be fetched (a private repository, offline, no answer within 10 seconds), the file is larger than 5 MiB, or the range is longer than 500 lines, the plain link is shown.
 Links written as `[text](url)`, links within a sentence or a tight list, links to a branch, and links without `#L…` stay links. The quoted code has only a **Copy** button, no **Run** or **Insert**.
 
-Code blocks are syntax-highlighted by the language written after the opening ` ``` ` (`rust`, `go`, `c`, `bash`, `json`, `yaml`, `toml`, `dockerfile`, …), and lines quoted from GitHub by the file's name. A block without a language, or with an unknown one, is shown in one colour.
+#### Embedding code from the workspace
+
+A `vscode:` link with lines, written as `<…>` in a paragraph of its own, is replaced by those lines of the file on disk:
+
+```markdown
+<vscode:src/main.tsx#L1-L10>
+```
+
+- The path is relative to the workspace (`--workspace`), or absolute as long as the file is inside it. A path that leaves the workspace, also through a symlink, is refused. Write a space as `%20`, `?` as `%3F` and `#` as `%23`
+- `#L10` embeds one line, and `#L10-L30` a range of up to 500 lines
+- Clicking the file name opens the editor at the first line. The code is shown even without code-server
+- The file is read again when the runbook is saved, or with the **Reload** button. Saving the code itself does not update the page
+- When the lines cannot be read (a missing or binary file, one larger than 5 MiB, no such line), the link is shown with the reason
+- Links written as `[text](vscode:…)`, links within a sentence or a tight list, and links without lines stay links
+- What follows a `?` in the path is reserved for future options. Such a link is not embedded for now
+
+Which one to use:
+
+| | GitHub permalink | `<vscode:…>` |
+| --- | --- | --- |
+| Shows | the file at that commit; it never changes | the file on disk now, including uncommitted changes |
+| Good for | explaining a certain version, runbooks shared with others | code you are changing or running right now |
+| Works for | public repositories, online | any file in the workspace, offline too |
+| Watch out for | does not follow later changes | the line numbers stay the same when the code moves, so other lines may be shown after an edit |
+
+Code blocks are syntax-highlighted by the language written after the opening ` ``` ` (`rust`, `go`, `c`, `bash`, `json`, `yaml`, `toml`, `dockerfile`, …), and lines quoted from GitHub or the workspace by the file's name. A block without a language, or with an unknown one, is shown in one colour.
 
 GitHub-style alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`) are rendered as coloured callouts.
 
@@ -193,7 +218,7 @@ Relative image paths (`![Diagram](./img/arch.png)`) are resolved from the runboo
 +  "terminal": false,
 ```
 
-The server only serves `.md` files under the chosen directory; `..` and similar tricks cannot escape it.
+From the chosen directory, the server only serves `.md` files and the images above; `..` and similar tricks cannot escape it. Embedded code is read from the workspace only.
 
 Every code block has a **Copy** button that copies its content to the clipboard.
 Blocks whose language is `bash` / `sh` / `shell` additionally get these two buttons.
@@ -207,7 +232,7 @@ When code-server is installed, kp2 starts it as a child process and an **Editor*
 The folder VS Code opens (the workspace) defaults to the directory kp2 was started in (the repository root under `npm run dev`) and can be changed with `kp2 --workspace ~/src/myproject` or `KP2_WORKSPACE=~/src/myproject npm run dev`.
 The terminal and the editor see the same local filesystem, so "read the runbook → edit in the editor → Run → check the result in the terminal" all happens inside the browser.
 
-To open a file from a runbook, write a `vscode:` link. The path is relative to the workspace, and `#L<line>` jumps to a line.
+To open a file from a runbook, write a `vscode:` link. The path is relative to the workspace, and `#L<line>` jumps to a line (`#L<first>-L<last>` to the first one).
 
 ```markdown
 [Open main.rs](vscode:src/main.rs#L120)
@@ -215,6 +240,7 @@ To open a file from a runbook, write a `vscode:` link. The path is relative to t
 
 Clicking it makes kp2's `/api/open` run `code-server -r`, which opens the file in the running VS Code instance (no page reload).
 When code-server is not running, an explanation is shown instead.
+To show the code in the runbook itself, see [Embedding code from the workspace](#embedding-code-from-the-workspace).
 
 The editor pane is an iframe that points at code-server's own origin (`http://127.0.0.1:7682/`), so the browser sees two origins: kp2 and code-server.
 
@@ -243,6 +269,7 @@ This tool can run arbitrary commands on your local machine.
 - What the Run button sends is exactly the content of the code block shown on screen. There are no hidden commands or transformations
 - Merely opening a Markdown file executes nothing. Execution always requires a button click or a keystroke
 - Opening a runbook that contains GitHub permalinks makes the browser fetch those files from `raw.githubusercontent.com`, without cookies or a referrer
+- A signed-in browser can read any file in the workspace through kp2 (`/api/code`, up to 5 MiB), as it can from the terminal. Files outside the workspace are refused
 
 ## Project layout
 
@@ -252,6 +279,7 @@ server/                   Rust backend (the single kp2 binary)
   src/main.rs             CLI, routing, serving the embedded UI
   src/auth.rs             Sign-in (one-time links, the token form), the cookie, the origin and cookie check in front of every route
   src/pty.rs              PTY per WebSocket connection, the terminal wire protocol
+  src/code.rs             Reading files in the workspace, for embedded code
   src/docs.rs             Listing and reading .md files in any directory, folder watching
   src/favorites.rs        Reading and writing favorites.json
   src/editor.rs           Starting code-server, health check, the open-file API
@@ -262,6 +290,10 @@ src/TerminalPane.tsx      xterm.js + fit addon + resize/copy/paste
 src/Guide.tsx             Markdown rendering, the Copy / Insert / Run buttons and link handling
 src/github.ts             Parsing GitHub permalinks and fetching the lines they point at
 src/GithubSnippet.tsx     The quoted lines of a GitHub permalink
+src/local-code.ts         Fetching lines of a file in the workspace
+src/LocalSnippet.tsx      The embedded lines of a <vscode:…> link
+src/lines.ts              Picking lines out of a file
+src/QuotedCode.tsx        Drawing quoted lines (GitHub and workspace)
 src/highlight.ts          Splitting code into coloured tokens (lowlight / highlight.js)
 src/Tokens.tsx            Drawing those tokens
 src/docs.ts               Runbook store (server-backed and File System Access API), runbook selection, favorites

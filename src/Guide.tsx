@@ -5,6 +5,8 @@ import { openInEditor, parseEditorLink } from './editor';
 import { isBareLink, parsePermalink } from './github';
 import { GithubSnippet } from './GithubSnippet';
 import { fenceLanguage, highlightWithPlaceholders, sliceTokens, type Token } from './highlight';
+import { embedRange } from './local-code';
+import { LocalSnippet } from './LocalSnippet';
 import { MermaidBlock } from './Mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
@@ -16,6 +18,8 @@ import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segme
 
 interface Props {
   markdown: string;
+  /** Changes whenever a document is read again, even with the same text; see LocalSnippet. */
+  revision: unknown;
   /** Relative path of the document being shown, e.g. "k8s/setup.md". */
   docName: string | null;
   /** All documents in the current folder; relative links to one of them switch documents. */
@@ -82,6 +86,7 @@ export function resolveDirLink(docName: string | null, href: string, names: stri
 // "Copied" label and any text selection.
 type GuideContextValue = Omit<Props, 'markdown'>;
 const GuideContext = createContext<GuideContextValue>({
+  revision: null,
   docName: null,
   names: [],
   varsScope: '',
@@ -337,8 +342,12 @@ function GuidePre({ children, ...rest }: ComponentProps<'pre'> & ExtraProps & { 
   return <CodeBlock {...parsed} stepId={rest['data-step-id']} />;
 }
 
-/** A paragraph that is nothing but a pasted GitHub permalink shows the lines it points at, as on GitHub. */
+/**
+ * A paragraph that is nothing but a pasted GitHub permalink shows the lines it points at, as on
+ * GitHub. `<vscode:path#L10-L30>` does the same for a file in the workspace.
+ */
 function GuideParagraph({ node, ...rest }: ComponentProps<'p'> & ExtraProps) {
+  const { revision } = useContext(GuideContext);
   const paragraph = <p {...rest} />;
   const only = node?.children.length === 1 ? node.children[0] : undefined;
   if (only?.type !== 'element' || only.tagName !== 'a') return paragraph;
@@ -346,15 +355,19 @@ function GuideParagraph({ node, ...rest }: ComponentProps<'p'> & ExtraProps) {
   const text = only.children.length === 1 && only.children[0].type === 'text' ? only.children[0].value : '';
   const { start, end } = only.position ?? {};
   const sourceLength = (end?.offset ?? 0) - (start?.offset ?? 0);
-  if (!isBareLink(text, href, sourceLength) || !parsePermalink(href)) return paragraph;
-  return <GithubSnippet href={href} fallback={paragraph} />;
+  if (!isBareLink(text, href, sourceLength)) return paragraph;
+  if (parsePermalink(href)) return <GithubSnippet href={href} fallback={paragraph} />;
+  if (embedRange(parseEditorLink(href))) {
+    return <LocalSnippet href={href} revision={revision} renderLink={(label = text) => <GuideLink href={href}>{label}</GuideLink>} />;
+  }
+  return paragraph;
 }
 
 function GuideLink({ href = '', children, node: _node, ...rest }: ComponentProps<'a'> & ExtraProps) {
   const { docName, names, onNavigate } = useContext(GuideContext);
   const editorLink = parseEditorLink(href);
   if (editorLink) {
-    // "vscode:path#L12": opens the file in the editor pane (path relative to the workspace).
+    // "vscode:path#L12": opens the file in the editor pane, at the first line of a range.
     return (
       <a
         {...rest}
@@ -453,10 +466,10 @@ const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : default
 const remarkPlugins = [remarkGfm, remarkBr, remarkAlert];
 const rehypePlugins = [rehypeStep];
 
-export function Guide({ markdown, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }: Props) {
+export function Guide({ markdown, revision, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }: Props) {
   const stepMode = useStepMode();
   return (
-    <GuideContext.Provider value={{ docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }}>
+    <GuideContext.Provider value={{ revision, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }}>
       <article className={`guide${stepMode ? ' step-mode' : ''}`} data-step-scope={varsScope}>
         <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={urlTransform} components={components}>
           {markdown}

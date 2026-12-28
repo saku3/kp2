@@ -1,6 +1,7 @@
 // Browser VS Code (code-server) pane: availability and "open this file" requests.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { showNotice } from './docs';
+import { safeDecode } from './github';
 
 export interface EditorInfo {
   available: boolean;
@@ -71,13 +72,35 @@ export function useEditorShown(): boolean {
   );
 }
 
-/** Parse "vscode:src/main.rs#L120" (or "#120") into a file and optional line. */
-export function parseEditorLink(href: string): { file: string; line?: number } | null {
+export interface EditorLink {
+  /** Relative to the workspace, or absolute. */
+  file: string;
+  /** The line, or the first one of a range. */
+  line?: number;
+  /** The last line of a range. */
+  endLine?: number;
+  /** There is a "?…" after the path. It has no meaning yet; such a link is never embedded. */
+  reserved: boolean;
+}
+
+/**
+ * Parse "vscode:src/main.rs#L10-L30" (or "#L10", "#10") into a file and optional lines. A "?" or
+ * "#" in the file's own name is written as %3F or %23.
+ */
+export function parseEditorLink(href: string): EditorLink | null {
   if (!href.startsWith('vscode:')) return null;
-  const [file, hash = ''] = href.slice('vscode:'.length).split('#');
-  const m = /^L?(\d+)$/.exec(hash);
-  if (!file) return null;
-  return m ? { file: decodeURIComponent(file), line: Number(m[1]) } : { file: decodeURIComponent(file) };
+  const [target, hash = ''] = href.slice('vscode:'.length).split('#');
+  const [path, ...query] = target.split('?');
+  if (!path) return null;
+  const link: EditorLink = { file: safeDecode(path), reserved: query.length > 0 };
+  const m = /^L?(\d+)(?:-L?(\d+))?$/.exec(hash);
+  if (!m) return link;
+  const a = Number(m[1]);
+  const b = Number(m[2] ?? m[1]);
+  if (a < 1 || b < 1) return link;
+  link.line = Math.min(a, b);
+  if (m[2]) link.endLine = Math.max(a, b);
+  return link;
 }
 
 export async function openInEditor(file: string, line?: number): Promise<void> {

@@ -7,11 +7,13 @@
 //!   GET/POST /auth                 sign in: one-time link or the access token form (auth.rs)
 //!   GET  /ws                       terminal (WebSocket wire protocol, see pty.rs)
 //!   GET  /api/docs, /api/doc       markdown (and its images) from any local folder (docs.rs)
+//!   GET  /api/code                a source file of the workspace, for embedded lines (code.rs)
 //!   GET/PUT /api/favorites         pinned folders / documents (favorites.rs)
 //!   GET  /api/editor, POST /api/open   code-server integration (editor.rs)
 //!   GET  /api/events               server-sent events: docs:changed, favorites:changed
 //!   /*                             the built frontend (../dist, embedded)
 mod auth;
+mod code;
 mod docs;
 mod editor;
 mod events;
@@ -211,6 +213,7 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/ws", get(pty::ws_handler))
         .route("/api/docs", get(docs::list))
         .route("/api/doc", get(docs::read))
+        .route("/api/code", get(code::read))
         .route(
             "/api/favorites",
             get(favorites::get_all).put(favorites::put_all),
@@ -387,6 +390,32 @@ mod tests {
         )
         .await;
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn workspace_files_are_served_as_plain_text() {
+        let s = signed_in_state(false).await;
+        let c = cookie();
+        let name = format!("kp2-test-{}.html", std::process::id());
+        let file = s.workspace.join(&name);
+        std::fs::write(&file, "<script></script>").unwrap();
+        let uri = format!("/api/code?file={name}");
+        let unsigned = send(&s, get(&uri, &[])).await;
+        let res = send(&s, get(&uri, &[(header::COOKIE, &c)])).await;
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(unsigned.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers()[header::CONTENT_TYPE],
+            "text/plain; charset=utf-8"
+        );
+        assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+        let res = send(
+            &s,
+            get("/api/code?file=/etc/passwd", &[(header::COOKIE, &c)]),
+        )
+        .await;
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
