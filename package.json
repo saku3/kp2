@@ -9,6 +9,7 @@
     "vite": "vite",
     "server": "cargo run --quiet --manifest-path server/Cargo.toml -- --port 7681 --public-url http://127.0.0.1:5173",
     "lint": "eslint src",
+    "test": "vitest run --dir src",
     "build": "tsc --noEmit && vite build && cargo build --release --manifest-path server/Cargo.toml",
     "start": "server/target/release/kp2",
     "version": "node scripts/sync-version.mjs"
@@ -34,6 +35,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "typescript": "^5.8.0",
     "typescript-eslint": "^8.77.0",
-    "vite": "^6.3.0"
+    "vite": "^6.3.0",
+    "vitest": "^5.1.2"
   }
 }

@@ -54,6 +54,18 @@ npm run dev
 
 Open the `sign in:` link that kp2 prints in the log (`http://127.0.0.1:5173/auth?code=…`) in your browser. See [Sign-in](#sign-in).
 
+### Tests
+
+```bash
+npm test
+```
+
+```bash
+cargo test --manifest-path server/Cargo.toml
+```
+
+`npm test` runs the frontend tests (`src/*.test.ts`) with [Vitest](https://vitest.dev/), which needs Node.js 22.12 or later. They cover the functions that work without a browser, such as reading a diff or a GitHub permalink.
+
 ### Running the single binary
 
 ```bash
