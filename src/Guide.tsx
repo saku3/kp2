@@ -161,7 +161,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
     setRunId(run.id);
     setOutputState('idle');
     // Run puts focus in the terminal; step mode moves it on to the next block's Run instead.
-    // After the last block it stays in the terminal.
+    // After the last block it moves to the link to the next document, or stays in the terminal.
     if (blockRef.current) advanceStep(blockRef.current);
   };
   const stepMode = useStepMode();
@@ -405,12 +405,19 @@ function GuideLink({ href = '', children, node: _node, ...rest }: ComponentProps
     return (
       <a
         {...rest}
+        // A new element per document and target: React would otherwise reuse a focused link for
+        // the link at the same place in the next document, and Enter would follow that one.
+        key={JSON.stringify([docName, target])}
         href={`?doc=${encodeURIComponent(target)}`}
         // Step mode goes on to another document through this link after the last block (see step.ts).
         data-doc-link={target !== docName ? '' : undefined}
         onClick={(e) => {
           e.preventDefault();
           onNavigate(target);
+        }}
+        // As for Run: a held Enter must not repeat, here into the next document.
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && e.repeat) e.preventDefault();
         }}
       >
         {children}
