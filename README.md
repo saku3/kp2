@@ -202,13 +202,14 @@ To be told when the code no longer is what the runbook describes, press **Copy l
 | The lines are | What is shown |
 | --- | --- |
 | the same | the code, as without a hash |
-| the same, but elsewhere in the file | the code at its new place, and where it was |
+| not there, but the same lines are at one other place in the file | the code at that place, and a link to where it was |
 | changed (or found in several other places) | the lines now at that place, with a warning |
 
 - After a move or a change, **Copy link** again gives the link for the lines shown
+- A hash cannot tell code that moved from a copy that was there all along: if the runbook describes one of two identical pieces of code and that one is edited, the other is shown. Check the place before updating the link. Embedding a few more lines around the code (the function's first line, say) avoids this
 - Only the embedded lines are compared, whitespace included, when the file is read. The hash cannot tell what they were before
 - The hash is the first 12 digits of the SHA-256 of the lines, each ended by LF: `sed -n 1,10p src/main.tsx | shasum -a 256`
-- Moved lines are searched for up to about 10,000 lines away
+- The same lines are searched for up to about 10,000 lines away
 - Browsers compute it only on `https` or localhost. Elsewhere the code is shown with a note that it could not be compared
 
 Which one to use:

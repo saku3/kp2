@@ -47,39 +47,47 @@ export async function matchesHash(lines: string[], hash: string): Promise<boolea
  * several: then nothing tells which of them the link meant.
  */
 export async function findLines(all: string[], count: number, hash: string, near: number): Promise<number | null> {
-  const wanted = hash.toLowerCase();
+  const found = await findNearest(all, count, hash.toLowerCase(), near);
+  if (found === null) return null;
+  // The search has limits, so look for a second place by text, in the whole file. The newlines
+  // around both keep the match to whole lines.
+  const text = `\n${all.join('\n')}\n`;
+  const lines = `\n${all.slice(found - 1, found - 1 + count).join('\n')}\n`;
+  return text.indexOf(lines) === text.lastIndexOf(lines) ? found : null;
+}
+
+/** The place nearest to line `near` with this hash, within the limits of the search. */
+async function findNearest(all: string[], count: number, hash: string, near: number): Promise<number | null> {
   const last = all.length - count + 1;
   if (last < 1) return null;
   const bytes = encodeLines(all);
   const offsets = [0]; // where each line starts
   for (let i = bytes.indexOf(10); i !== -1; i = bytes.indexOf(10, i + 1)) offsets.push(i + 1);
 
-  let found: number | null = null;
   let batch: { start: number; hash: Promise<string> }[] = [];
   let batchBytes = 0;
-  let searched = 0;
-  /** Wait for the batch; false once there is a second match. */
-  const flush = async (): Promise<boolean> => {
-    for (const { start, hash } of batch) {
-      if (!(await hash).startsWith(wanted)) continue;
-      if (found !== null) return false;
-      found = start;
-    }
+  const flush = async (): Promise<number | null> => {
+    const hashes = await Promise.all(batch.map((b) => b.hash));
+    const match = batch[hashes.findIndex((h) => h.startsWith(hash))];
     batch = [];
     batchBytes = 0;
-    return true;
+    return match?.start ?? null;
   };
 
   let positions = 0;
+  let searched = 0;
   for (const start of nearestFirst(near, last)) {
     const window = bytes.subarray(offsets[start - 1], offsets[start - 1 + count]);
     searched += window.length;
     if (++positions > MAX_POSITIONS || searched > MAX_SEARCH_BYTES) break;
     batch.push({ start, hash: sha256(window) });
     batchBytes += window.length;
-    if ((batch.length >= BATCH_POSITIONS || batchBytes >= BATCH_BYTES) && !(await flush())) return null;
+    if (batch.length >= BATCH_POSITIONS || batchBytes >= BATCH_BYTES) {
+      const found = await flush();
+      if (found !== null) return found;
+    }
   }
-  return (await flush()) ? found : null;
+  return flush();
 }
 
 /** 1 to `last`, by distance from `near`. */

@@ -18,7 +18,10 @@ export interface LocalLines extends Lines {
   start: number;
   /** Hash of these lines, or null when the browser cannot compute it. */
   hash: string | null;
-  /** How the lines compare with the link's hash; null without one. */
+  /**
+   * How the lines compare with the link's hash; null without one. `moved` means that the same lines
+   * are at one other place, which may also have been there all along.
+   */
   check: 'same' | 'moved' | 'changed' | { unchecked: string } | null;
 }
 
@@ -46,8 +49,8 @@ function decode(bytes: ArrayBuffer): { text: string; valid: boolean } {
 }
 
 /**
- * Read the lines from the server (server/src/code.rs), and compare them with the link's hash. Lines
- * that only moved are followed. Never cached: unlike a permalink's content, the file changes.
+ * Read the lines from the server (server/src/code.rs), and compare them with the link's hash. When
+ * they are not in their place but the same lines are elsewhere, those are given. Never cached: unlike a permalink's content, the file changes.
  * Rejects with a reason to show to the reader.
  */
 export async function fetchLocalLines({ file, start, end, hash }: EmbedRange): Promise<LocalLines> {

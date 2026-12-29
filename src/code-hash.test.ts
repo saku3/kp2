@@ -25,3 +25,24 @@ it('finds lines anywhere in the file, unless they are there twice', async () => 
   expect(await findLines(all, 1001, await hashLines(all), 1)).toBeNull();
   expect(await findLines(all, 3, '000000000000', 1)).toBeNull();
 });
+
+it('sees a second place beyond the number of positions searched', async () => {
+  const long = Array.from({ length: 20_100 }, (_, i) => `line ${i + 1}`);
+  long[1] = 'target';
+  expect(await findLines(long, 1, await hashLines(['target']), 1)).toBe(2);
+  long[20_000] = 'target';
+  expect(await findLines(long, 1, await hashLines(['target']), 1)).toBeNull();
+});
+
+it('sees a second place beyond the number of bytes searched', async () => {
+  // 500 lines of about 1 KB at every position.
+  const wide = Array.from({ length: 1600 }, (_, i) => `${i % 1000} `.padEnd(1100, 'x'));
+  wide[0] = 'changed';
+  expect(await findLines(wide, 500, await hashLines(wide.slice(1, 501)), 1)).toBeNull();
+});
+
+it('compares whole lines when looking for a second place', async () => {
+  const hash = await hashLines(['a', 'b']);
+  expect(await findLines(['x', 'a', 'b', 'xa', 'b', 'a', 'bx'], 2, hash, 1)).toBe(2);
+  expect(await findLines(['x', 'a', 'a', 'a'], 2, await hashLines(['a', 'a']), 1)).toBeNull(); // overlapping
+});

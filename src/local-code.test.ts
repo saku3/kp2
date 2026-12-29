@@ -74,6 +74,12 @@ describe('fetchLocalLines', () => {
       expect(await read('b\nc\nb\nc\n', hash, 3, 4)).toMatchObject({ check: 'same', start: 3 });
     });
 
+    it('cannot tell a move from a copy that was there all along', async () => {
+      // Line 2 was edited; line 5 always had the same code. The page asks the reader to check.
+      const body = 'fn foo() {\n  Err(e)\n}\nfn bar() {\n  Ok(())\n}\n';
+      expect(await read(body, await hashLines(['  Ok(())']), 2, 2)).toMatchObject({ check: 'moved', start: 5 });
+    });
+
     it('finds lines above when the file got shorter', async () => {
       expect(await read('b\nc\n', await hashLines(['b', 'c']), 8, 9)).toMatchObject({ check: 'moved', start: 1 });
       await expect(read('a\nc\n', await hashLines(['b', 'c']), 8, 9)).rejects.toThrow('no such line');

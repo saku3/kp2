@@ -79,7 +79,7 @@ export function LocalSnippet({ href, written, revision, renderLink }: Props) {
       start={found.start}
       lines={found.lines}
       tokens={tokens}
-      notice={<CheckNotice range={range} found={found} />}
+      notice={<CheckNotice range={range} found={found} linkToOld={(text) => renderLink(text, href)} />}
       actions={
         <>
           {reload}
@@ -91,7 +91,7 @@ export function LocalSnippet({ href, written, revision, renderLink }: Props) {
 }
 
 /** Says how the lines differ from what the link's hash was taken of; nothing when they do not. */
-function CheckNotice({ range, found }: { range: EmbedRange; found: LocalLines }) {
+function CheckNotice({ range, found, linkToOld }: { range: EmbedRange; found: LocalLines; linkToOld: (text: string) => ReactNode }) {
   const { check } = found;
   if (check === null || check === 'same') return null;
   if (check === 'changed') {
@@ -102,10 +102,13 @@ function CheckNotice({ range, found }: { range: EmbedRange; found: LocalLines })
     );
   }
   if (check === 'moved') {
+    // Not "moved": the same code may have been in both places when the link was made, and only the
+    // one it meant was edited. The hash cannot tell.
     const from = range.end > range.start ? `L${range.start}-L${range.end}` : `L${range.start}`;
     return (
       <div className="quoted-notice" role="status">
-        Moved from {from}; the code is the same. Copy link gives the new line numbers.
+        This code is no longer at {linkToOld(from)}, but the same code is here. If this is the part the text is about, update the link with
+        Copy link.
       </div>
     );
   }
