@@ -94,6 +94,7 @@ html, body, #root { height: 100%; margin: 0; }
 .code-actions .btn-copy { min-width: 58px; color: var(--muted); }
 .code-actions .btn-copy-output { color: var(--muted); }
 .code-actions .btn-reload { min-width: 72px; color: var(--muted); }
+.code-actions .btn-copy-link { min-width: 78px; color: var(--muted); }
 .code-actions .btn-run { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 .code-block pre { margin: 0; padding: 12px; overflow-x: auto; }
 /* A long command wraps at the pane's edge so all of it is visible before Run. The wrap is visual only:
@@ -107,6 +108,9 @@ html, body, #root { height: 100%; margin: 0; }
   content: attr(data-line); display: inline-block; width: var(--line-digits); margin-right: 16px;
   text-align: right; color: var(--muted);
 }
+/* The lines moved or changed since the link was made (LocalSnippet.tsx). */
+.quoted-notice { padding: 6px 12px; font-size: 0.88em; color: var(--muted); border-bottom: 1px solid var(--border); }
+.quoted-changed { color: var(--warn-fg); background: var(--warn-bg); border-color: var(--warn-border); }
 /* The link and the reason, when workspace lines cannot be read (LocalSnippet.tsx). */
 .snippet-error {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;

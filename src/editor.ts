@@ -79,20 +79,25 @@ export interface EditorLink {
   line?: number;
   /** The last line of a range. */
   endLine?: number;
-  /** There is a "?…" after the path. It has no meaning yet; such a link is never embedded. */
+  /** From "?hash=…" after the path, as written: what the lines were (code-hash.ts). */
+  hash?: string;
+  /** There is another "?…" after the path. It has no meaning yet; such a link is never embedded. */
   reserved: boolean;
 }
 
 /**
- * Parse "vscode:src/main.rs#L10-L30" (or "#L10", "#10") into a file and optional lines. A "?" or
- * "#" in the file's own name is written as %3F or %23.
+ * Parse "vscode:src/main.rs#L10-L30" (or "#L10", "#10") into a file and optional lines, with
+ * an optional "?hash=…" before the "#". A "?" or "#" in the file's own name is written as %3F or %23.
  */
 export function parseEditorLink(href: string): EditorLink | null {
   if (!href.startsWith('vscode:')) return null;
   const [target, hash = ''] = href.slice('vscode:'.length).split('#');
   const [path, ...query] = target.split('?');
   if (!path) return null;
-  const link: EditorLink = { file: safeDecode(path), reserved: query.length > 0 };
+  const option = query.join('?');
+  const pinned = /^hash=([^&?]*)$/.exec(option);
+  const link: EditorLink = { file: safeDecode(path), reserved: query.length > 0 && !pinned };
+  if (pinned) link.hash = pinned[1];
   const m = /^L?(\d+)(?:-L?(\d+))?$/.exec(hash);
   if (!m) return link;
   const a = Number(m[1]);
