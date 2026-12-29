@@ -105,16 +105,36 @@ export function focusStep(block: HTMLElement | null | undefined, scroll: ScrollL
 }
 
 /**
+ * Where the runbook goes on after its last step: the last link to another document below `block`
+ * ("Next: [02 ...](02-....md)" at the end of a chapter). Links above it are references, not the way on.
+ */
+function nextDocLink(block: HTMLElement): HTMLElement | undefined {
+  const links = Array.from(block.closest('.guide')?.querySelectorAll<HTMLElement>('a[data-doc-link]') ?? []);
+  return links.reverse().find((a) => block.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+/**
  * After a Run of `block`: the next runnable block becomes the current step (none after the last
  * one), and in step mode gets focus. Recorded with step mode off too, so turning it on later
  * continues after the last block run.
+ *
+ * After the last block, step mode puts focus on the link to the next document instead, so Enter
+ * opens it, and there on its first block (see App). It waits for that Enter rather than opening
+ * the document itself: the output of the last command is still to be read.
  */
 export function advanceStep(block: HTMLElement): void {
   const all = allBlocks();
   const next = all[all.indexOf(block) + 1];
-  if (!next) setCurrent(scopeOf(block), null);
-  else if (on) focusStep(next);
-  else markStep(next);
+  if (next) {
+    if (on) focusStep(next);
+    else markStep(next);
+    return;
+  }
+  setCurrent(scopeOf(block), null);
+  const link = on ? nextDocLink(block) : undefined;
+  if (!link) return;
+  link.focus({ preventScroll: true });
+  link.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 /** Go back to the current step of the shown document. False when there is none. */

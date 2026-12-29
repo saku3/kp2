@@ -301,3 +301,5 @@ html, body, #root { height: 100%; margin: 0; }
 .guide.step-mode .code-block[aria-current='step'] { outline: 2px solid #9ec5fe; outline-offset: 2px; }
 .guide.step-mode .code-block[aria-current='step']:has(.btn-run:focus, .var:focus, .var-input:focus) { outline-color: #0969da; }
 .guide.step-mode .code-actions .btn-run:focus { outline: 2px solid #0969da; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(9, 105, 218, 0.25); }
+/* After the last step, Enter follows the link to the next document */
+.guide.step-mode a[data-doc-link]:focus { outline: 2px solid #0969da; outline-offset: 2px; border-radius: 3px; box-shadow: 0 0 0 4px rgba(9, 105, 218, 0.25); }
