@@ -406,6 +406,8 @@ function GuideLink({ href = '', children, node: _node, ...rest }: ComponentProps
       <a
         {...rest}
         href={`?doc=${encodeURIComponent(target)}`}
+        // Step mode goes on to another document through this link after the last block (see step.ts).
+        data-doc-link={target !== docName ? '' : undefined}
         onClick={(e) => {
           e.preventDefault();
           onNavigate(target);
