@@ -191,7 +191,26 @@ A `vscode:` link with lines, written as `<…>` in a paragraph of its own, is re
 - The file is read again when the runbook is opened or saved, or with the **Reload** button. Saving the code itself does not update the page
 - When the lines cannot be read (a missing or binary file, lines that are not UTF-8, a file larger than 5 MiB, no such line, more than 500 lines), the link is shown with the reason
 - Links written as `[text](vscode:…)`, links within a sentence or a tight list, and links without lines stay links
-- What follows a `?` in the path is reserved for future options. Such a link is not embedded for now
+- `?hash=…` after the path notices later changes (see below). Anything else after a `?` is reserved for future options, and such a link is not embedded for now
+
+To be told when the code no longer is what the runbook describes, press **Copy link** on the embedded code and paste the link over the one in the runbook. It now has a hash of the lines:
+
+```markdown
+<vscode:src/main.tsx?hash=f6406e11478e#L1-L10>
+```
+
+| The lines are | What is shown |
+| --- | --- |
+| the same | the code, as without a hash |
+| not there, but the same lines are at one other place in the file | the code at that place, and a link to where it was |
+| changed (or found in several other places) | the lines now at that place, with a warning |
+
+- After a move or a change, **Copy link** again gives the link for the lines shown
+- A hash cannot tell code that moved from a copy that was there all along: if the runbook describes one of two identical pieces of code and that one is edited, the other is shown. Check the place before updating the link. Embedding a few more lines around the code (the function's first line, say) avoids this
+- Only the embedded lines are compared, whitespace included, when the file is read. The hash cannot tell what they were before
+- The hash is the first 12 digits of the SHA-256 of the lines, each ended by LF: `sed -n 1,10p src/main.tsx | shasum -a 256`
+- The same lines are searched for up to about 10,000 lines away
+- Browsers compute it only on `https` or localhost. Elsewhere the code is shown with a note that it could not be compared
 
 Which one to use:
 
@@ -200,7 +219,7 @@ Which one to use:
 | Shows | the file at that commit; it never changes | the file on disk now, including uncommitted changes |
 | Good for | explaining a certain version, runbooks shared with others | code you are changing or running right now |
 | Works for | public repositories, online | any file in the workspace, offline too |
-| Watch out for | does not follow later changes | the line numbers stay the same when the code moves, so other lines may be shown after an edit |
+| Watch out for | does not follow later changes | the line numbers stay the same when the code moves, so other lines may be shown after an edit, unless the link has a hash |
 
 Code blocks are syntax-highlighted by the language written after the opening ` ``` ` (`rust`, `go`, `c`, `bash`, `json`, `yaml`, `toml`, `dockerfile`, …), and lines quoted from GitHub or the workspace by the file's name. A block without a language, or with an unknown one, is shown in one colour.
 
@@ -293,6 +312,7 @@ src/GithubSnippet.tsx     The quoted lines of a GitHub permalink
 src/local-code.ts         Fetching lines of a file in the workspace
 src/LocalSnippet.tsx      The embedded lines of a <vscode:…> link
 src/lines.ts              Picking lines out of a file
+src/code-hash.ts          The hash of embedded lines, and finding them after they moved
 src/QuotedCode.tsx        Drawing quoted lines (GitHub and workspace)
 src/highlight.ts          Splitting code into coloured tokens (lowlight / highlight.js)
 src/Tokens.tsx            Drawing those tokens

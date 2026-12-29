@@ -25,6 +25,8 @@ interface Props {
   start: number;
   lines: string[];
   tokens: Token[][];
+  /** A message above the code. */
+  notice?: ReactNode;
   /** Buttons besides Copy. */
   actions?: ReactNode;
 }
@@ -33,7 +35,7 @@ interface Props {
  * Numbered lines of a file. Quoted code is for reading, so there is no Insert / Run even for a
  * shell script, and `{{NAME}}` in it is not a placeholder.
  */
-export function QuotedCode({ source, note, start, lines, tokens, actions }: Props) {
+export function QuotedCode({ source, note, start, lines, tokens, notice, actions }: Props) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -61,6 +63,7 @@ export function QuotedCode({ source, note, start, lines, tokens, actions }: Prop
           </button>
         </span>
       </div>
+      {notice}
       <pre style={{ '--line-digits': `${String(last).length}ch` } as CSSProperties}>
         <code>
           {tokens.map((line, i) => (

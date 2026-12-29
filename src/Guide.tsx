@@ -358,7 +358,14 @@ function GuideParagraph({ node, ...rest }: ComponentProps<'p'> & ExtraProps) {
   if (!isBareLink(text, href, sourceLength)) return paragraph;
   if (parsePermalink(href)) return <GithubSnippet href={href} fallback={paragraph} />;
   if (embedRange(parseEditorLink(href))) {
-    return <LocalSnippet href={href} revision={revision} renderLink={(label = text) => <GuideLink href={href}>{label}</GuideLink>} />;
+    return (
+      <LocalSnippet
+        href={href}
+        written={text}
+        revision={revision}
+        renderLink={(label = text, to = href) => <GuideLink href={to}>{label}</GuideLink>}
+      />
+    );
   }
   return paragraph;
 }

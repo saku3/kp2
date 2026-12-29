@@ -1,5 +1,5 @@
 // GitHub permalinks to lines of a file in a public repository, and fetching those lines.
-import { pickLines, type Lines } from './lines';
+import { pickLines, splitLines, type Lines } from './lines';
 
 export interface Permalink {
   /** "owner/repo" */
@@ -122,5 +122,5 @@ async function download(rawUrl: string): Promise<{ text: string; bytes: number }
 
 /** The lines a permalink points at. Rejects if the file cannot be read, is binary, or a limit is exceeded. */
 export async function fetchLines({ rawUrl, start, end }: Permalink): Promise<Lines> {
-  return pickLines(await fetchFile(rawUrl), start, end);
+  return pickLines(splitLines(await fetchFile(rawUrl)), start, end);
 }

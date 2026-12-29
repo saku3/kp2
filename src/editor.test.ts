@@ -26,6 +26,13 @@ describe('parseEditorLink', () => {
     expect(parseEditorLink('vscode:a%3Fb%23c.rs#L1')).toEqual({ file: 'a?b#c.rs', line: 1, reserved: false });
   });
 
+  it('reads a hash of the lines', () => {
+    expect(parseEditorLink('vscode:a.rs?hash=825601a3756a#L1')).toEqual({ file: 'a.rs', line: 1, hash: '825601a3756a', reserved: false });
+    expect(parseEditorLink('vscode:a.rs?hash=#L1')).toEqual({ file: 'a.rs', line: 1, hash: '', reserved: false });
+    // Together with an option this version does not know, the link is not embedded.
+    expect(parseEditorLink('vscode:a.rs?hash=825601a3756a&fn=main#L1')).toEqual({ file: 'a.rs', line: 1, reserved: true });
+  });
+
   it('decodes the path', () => {
     expect(parseEditorLink('vscode:/w/a%20b.rs')?.file).toBe('/w/a b.rs');
     expect(parseEditorLink('vscode:100%.txt')?.file).toBe('100%.txt'); // not a valid escape
