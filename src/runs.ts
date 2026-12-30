@@ -1,0 +1,38 @@
+import { useSyncExternalStore } from 'react';
+
+// The latest Run of each block, for its "Copy output" button: document scope (see Guide) -> block id
+// from rehype-step.ts -> the id TerminalPane gave the Run. Not kept in the rendered block, as React
+// reuses that for another block when the document is switched or edited. In memory only.
+const latest = new Map<string, Map<string, number>>();
+const listeners = new Set<() => void>();
+
+/** Remember the latest Run of a block; null if it is not tracked, so there is no output to copy. */
+export function setLatestRun(scope: string, blockId: string, runId: number | null): void {
+  const runs = latest.get(scope) ?? new Map<string, number>();
+  if (runId === null) runs.delete(blockId);
+  else runs.set(blockId, runId);
+  latest.set(scope, runs);
+  listeners.forEach((l) => l());
+}
+
+export function getLatestRun(scope: string, blockId: string | undefined): number | null {
+  return blockId === undefined ? null : (latest.get(scope)?.get(blockId) ?? null);
+}
+
+export function useLatestRun(scope: string, blockId: string | undefined): number | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => getLatestRun(scope, blockId),
+  );
+}
+
+/** Forget the Runs of the folder with this label (the first part of a scope, see App). */
+export function forgetFolderRuns(label: string): void {
+  for (const scope of [...latest.keys()]) {
+    if ((JSON.parse(scope) as string[])[0] === label) latest.delete(scope);
+  }
+  listeners.forEach((l) => l());
+}

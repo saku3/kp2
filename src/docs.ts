@@ -9,6 +9,7 @@
 // The store lives in import.meta.hot.data so a re-evaluation of this module keeps the same
 // store the app subscribed to, and editing docs never re-mounts the terminal.
 
+import { forgetFolderRuns } from './runs';
 import { forgetFolderSteps } from './step';
 
 export type DocsSource = { kind: 'server'; dir: string } | { kind: 'fs'; handle: FileSystemDirectoryHandle };
@@ -227,6 +228,7 @@ async function openHandle(handle: FileSystemDirectoryHandle): Promise<void> {
     const names = await scanHandle(handle);
     // Only the folder's name is known, so this may be another folder with the same label.
     forgetFolderSteps(handle.name);
+    forgetFolderRuns(handle.name);
     setState({ source: { kind: 'fs', handle }, label: handle.name, contents: {}, loading: false });
     setNames(names);
     await idbSet('dirHandle', handle);

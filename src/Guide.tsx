@@ -12,6 +12,7 @@ import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
 import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
+import { setLatestRun, useLatestRun } from './runs';
 import { Tokens } from './Tokens';
 import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, readOn, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
@@ -98,7 +99,7 @@ const GuideContext = createContext<GuideContextValue>({
 });
 
 function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?: string }) {
-  const { onInsert, onRun, runOutput, varsScope } = useContext(GuideContext);
+  const { onInsert, onRun, varsScope } = useContext(GuideContext);
   const runnable = isRunnable(lang);
   const values = useVars(varsScope);
   // Literal runs as highlighted tokens, and placeholders. The colours come from the text as written,
@@ -146,14 +147,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
   const copy = () => {
     void navigator.clipboard.writeText(command).then(() => setCopied(true));
   };
-  // The latest Run of this block, for "Copy output". Lost when the document is switched.
-  const [runId, setRunId] = useState<number | null>(null);
-  const [outputState, setOutputState] = useState<'idle' | 'copied' | 'gone' | 'failed'>('idle');
-  useEffect(() => {
-    if (outputState === 'idle') return;
-    const t = setTimeout(() => setOutputState('idle'), 1500);
-    return () => clearTimeout(t);
-  }, [outputState]);
+  const runId = useLatestRun(varsScope, stepId);
   const blockRef = useRef<HTMLDivElement>(null);
   const dryRun = useDryRun();
   const dryRunDone = useDryRunDone(varsScope, stepId);
@@ -165,8 +159,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
     }
     const run = onRun(command);
     if (!run) return; // nothing ran, so stay on this block
-    setRunId(run.id);
-    setOutputState('idle');
+    if (stepId !== undefined) setLatestRun(varsScope, stepId, run.id);
     // Run puts focus in the terminal; step mode moves it on to the next block's Run instead.
     // After the last block it moves to the link to the next document, or stays in the terminal.
     if (blockRef.current) advanceStep(blockRef.current);
@@ -181,19 +174,6 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
     if (window.getSelection()?.isCollapsed === false) return;
     focusStep(e.currentTarget, false);
   };
-  const copyOutput = () => {
-    if (runId === null) return;
-    const text = runOutput(runId);
-    if (text === null) {
-      setOutputState('gone');
-      return;
-    }
-    navigator.clipboard.writeText(text).then(
-      () => setOutputState('copied'),
-      () => setOutputState('failed'),
-    );
-  };
-  const outputLabel = { idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[outputState];
   return (
     <div
       className={`code-block${runnable ? ' runnable' : ''}${diffLines ? ' diff-block' : ''}`}
@@ -241,16 +221,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
               >
                 {dryRun ? 'Dry run' : 'Run'}
               </button>
-              {runId !== null && (
-                <button
-                  className="btn-copy-output"
-                  title="Copy the terminal text of this block's last Run, from its prompt up to the next Run"
-                  onClick={copyOutput}
-                  aria-live="polite"
-                >
-                  {outputLabel}
-                </button>
-              )}
+              {runId !== null && <CopyOutput key={runId} runId={runId} />}
             </>
           )}
         </span>
@@ -278,6 +249,38 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
         </code>
       </pre>
     </div>
+  );
+}
+
+/** Copies the terminal text of one Run. Rendered with the Run's id as key, so its label is about that Run. */
+function CopyOutput({ runId }: { runId: number }) {
+  const { runOutput } = useContext(GuideContext);
+  const [state, setState] = useState<'idle' | 'copied' | 'gone' | 'failed'>('idle');
+  useEffect(() => {
+    if (state === 'idle') return;
+    const t = setTimeout(() => setState('idle'), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  const copy = () => {
+    const text = runOutput(runId);
+    if (text === null) {
+      setState('gone');
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => setState('copied'),
+      () => setState('failed'),
+    );
+  };
+  return (
+    <button
+      className="btn-copy-output"
+      title="Copy the terminal text of this block's last Run, from its prompt up to the next Run"
+      onClick={copy}
+      aria-live="polite"
+    >
+      {{ idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[state]}
+    </button>
   );
 }
 
