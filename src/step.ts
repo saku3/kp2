@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from 'react';
+import { readingScroll } from './reading';
 
 // Step mode: after a Run, keyboard focus moves to the next runnable code block, so Enter runs the
-// runbook one block at a time. Off by default; remembered in localStorage.
+// runbook one block at a time. While that block is out of view, Enter scrolls towards it instead
+// (see readOn), so the text in between is read and not skipped. Off by default; remembered in
+// localStorage.
 const LS_KEY = 'kp2.step';
 let on = (() => {
   try {
@@ -91,17 +94,59 @@ export function markStep(block: HTMLElement): void {
 /**
  * Make a runnable block the current step and put keyboard focus on it: on its Run button, or,
  * while a `{{NAME}}` in it is still empty (Run is disabled), on that placeholder, so Enter opens
- * it. Scrolls the block to the middle ('nearest': only as far as needed to show it; null: not at
- * all). Returns false if there was nothing to focus.
+ * it. Scrolls the block to the middle, unless `scroll` is false. Returns false if there was
+ * nothing to focus.
  */
-export function focusStep(block: HTMLElement | null | undefined, scroll: ScrollLogicalPosition | null = 'center'): boolean {
+export function focusStep(block: HTMLElement | null | undefined, scroll = true): boolean {
   if (!block) return false;
   markStep(block);
   const target = block.querySelector<HTMLElement>('.btn-run:not(:disabled)') ?? block.querySelector<HTMLElement>('.var-empty');
   if (!target) return false;
   target.focus({ preventScroll: true });
-  if (scroll) block.scrollIntoView({ block: scroll, behavior: 'smooth' });
+  if (scroll) block.scrollIntoView({ block: 'center', behavior: 'smooth' });
   return true;
+}
+
+// The scroll in progress. An Enter pressed during it completes it, rather than adding a page to a
+// position the reader has not seen yet. A page scrolls in under SCROLL_MS; a longer way back to a
+// step above can take more, but an Enter then only heads for that same step again.
+const SCROLL_MS = 1000;
+let scrolling: { top: number; until: number } | null = null;
+
+const guidePane = () => document.querySelector<HTMLElement>('.pane-guide');
+
+function scrollPane(pane: HTMLElement, by: number): void {
+  const top = Math.max(0, Math.min(pane.scrollTop + by, pane.scrollHeight - pane.clientHeight));
+  scrolling = { top, until: performance.now() + SCROLL_MS };
+  pane.scrollTo({ top, behavior: 'smooth' });
+}
+
+/**
+ * Step mode, on a key press that would act on `target` (a runnable block, or the link to the next
+ * document): if it is out of view, scroll up to one page towards it and return true; the key press
+ * is then used up. So Enter reads on until the target is on screen, and never runs a command that
+ * is not. False when the target can be acted on.
+ */
+export function readOn(target: HTMLElement | null | undefined): boolean {
+  const pane = guidePane();
+  if (!on || !target || !pane) return false;
+  const paneTop = pane.getBoundingClientRect().top;
+  const { top, bottom } = target.getBoundingClientRect();
+  const by = readingScroll(top - paneTop, bottom - paneTop, pane.clientHeight);
+  if (by === null) return false;
+  if (scrolling && performance.now() < scrolling.until && Math.abs(pane.scrollTop - scrolling.top) > 1) {
+    pane.scrollTo({ top: scrolling.top, behavior: 'instant' });
+    scrolling = null;
+  } else {
+    scrollPane(pane, by);
+  }
+  return true;
+}
+
+/** Bring what follows `block` (its expected output, the text up to the next step) to the top of the pane. */
+function scrollPast(block: HTMLElement): void {
+  const pane = guidePane();
+  if (pane) scrollPane(pane, block.getBoundingClientRect().bottom - pane.getBoundingClientRect().top);
 }
 
 /**
@@ -115,8 +160,9 @@ function nextDocLink(block: HTMLElement): HTMLElement | undefined {
 
 /**
  * After a Run of `block`: the next runnable block becomes the current step (none after the last
- * one), and in step mode gets focus. Recorded with step mode off too, so turning it on later
- * continues after the last block run.
+ * one), and in step mode gets focus. The guide scrolls to what follows `block`, not to the next
+ * block: Enter reads on to there (see readOn). Recorded with step mode off too, so turning it on
+ * later continues after the last block run.
  *
  * After the last block, step mode puts focus on the link to the next document instead, so Enter
  * opens it, and there on its first block (see App). It waits for that Enter rather than opening
@@ -125,16 +171,14 @@ function nextDocLink(block: HTMLElement): HTMLElement | undefined {
 export function advanceStep(block: HTMLElement): void {
   const all = allBlocks();
   const next = all[all.indexOf(block) + 1];
+  if (on) scrollPast(block);
   if (next) {
-    if (on) focusStep(next);
+    if (on) focusStep(next, false);
     else markStep(next);
     return;
   }
   setCurrent(scopeOf(block), null);
-  const link = on ? nextDocLink(block) : undefined;
-  if (!link) return;
-  link.focus({ preventScroll: true });
-  link.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (on) nextDocLink(block)?.focus({ preventScroll: true });
 }
 
 /** Go back to the current step of the shown document. False when there is none. */
@@ -143,22 +187,22 @@ export function focusCurrentStep(): boolean {
 }
 
 /**
- * Focus the first runnable block whose top is inside the scrolled guide pane (where the reader is),
- * or the first block of the document when none is.
+ * Focus the first runnable block from the top of the scrolled guide pane (where the reader is) on,
+ * without scrolling: Enter reads on to it. When there is none, go to the first block of the document.
  */
 export function focusFirstVisibleStep(): boolean {
   const all = allBlocks();
-  const pane = document.querySelector('.pane-guide')?.getBoundingClientRect();
+  const pane = guidePane()?.getBoundingClientRect();
   const visible = pane && all.find((b) => b.getBoundingClientRect().top >= pane.top);
-  return focusStep(visible ?? all[0]);
+  return visible ? focusStep(visible, false) : focusStep(all[0]);
 }
 
 /**
  * Focus the first runnable block of the document, for a document just opened in step mode.
- * Scrolls only if the block is out of view, so the top of the document stays on screen.
+ * Does not scroll, so the document is read from its top: Enter reads on to the block.
  */
 export function focusFirstStep(): boolean {
-  return focusStep(allBlocks()[0], 'nearest');
+  return focusStep(allBlocks()[0], false);
 }
 
 /**
@@ -172,5 +216,5 @@ export function syncStep(scope: string): void {
   const active = document.activeElement;
   if (!on || !(active instanceof HTMLElement) || !active.matches('.guide .btn-run')) return;
   if (block?.contains(active)) return;
-  if (!focusStep(block, null)) active.blur();
+  if (!focusStep(block, false)) active.blur();
 }

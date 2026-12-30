@@ -13,7 +13,7 @@ import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
 import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
 import { Tokens } from './Tokens';
-import { advanceStep, focusStep, getStepMode, markStep, useCurrentStep, useStepMode } from './step';
+import { advanceStep, focusStep, getStepMode, markStep, readOn, useCurrentStep, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
 
 interface Props {
@@ -172,7 +172,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
     if (!stepMode || !runnable || e.detail > 1) return;
     if ((e.target as Element).closest('button, input, .var')) return;
     if (window.getSelection()?.isCollapsed === false) return;
-    focusStep(e.currentTarget, null);
+    focusStep(e.currentTarget, false);
   };
   const copyOutput = () => {
     if (runId === null) return;
@@ -215,7 +215,11 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
                 className="btn-run"
                 title={blocked ? blockedTitle : 'Type into terminal and press Enter'}
                 disabled={blocked}
-                onClick={runCommand}
+                // From the keyboard (detail 0), step mode first scrolls to a block that is out of view.
+                onClick={(e) => {
+                  if (e.detail === 0 && readOn(blockRef.current)) return;
+                  runCommand();
+                }}
                 // Step mode: tabbing to a Run makes its block the current step, as Enter runs it.
                 onFocus={() => {
                   if (stepMode && blockRef.current) markStep(blockRef.current);
@@ -287,6 +291,8 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
+            // As for Run: step mode first scrolls to a step that is out of view.
+            if (e.repeat || readOn(e.currentTarget.closest<HTMLElement>('.code-block.runnable'))) return;
             setDraft(value);
           }
         }}
@@ -420,6 +426,8 @@ function GuideLink({ href = '', children, node: _node, ...rest }: ComponentProps
         data-doc-link={target !== docName ? '' : undefined}
         onClick={(e) => {
           e.preventDefault();
+          // As for Run: step mode first scrolls to a link that is out of view.
+          if (e.detail === 0 && readOn(e.currentTarget)) return;
           onNavigate(target);
         }}
         // As for Run: a held Enter must not repeat, here into the next document.
