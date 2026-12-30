@@ -7,6 +7,7 @@ import { StepToggle } from './StepToggle';
 import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, syncStep } from './step';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
+import type { SendRequest } from './sender';
 import { TerminalStack, type TerminalsHandle } from './TerminalStack';
 
 export function App() {
@@ -56,11 +57,7 @@ export function App() {
     terminalsRef.current = h;
   }, []);
 
-  const insert = useCallback((cmd: string, term: string) => {
-    // Bracketed paste keeps a multi-line snippet editable as a single input in zsh/bash.
-    terminalsRef.current?.send(term, `\x1b[200~${cmd}\x1b[201~`, false);
-  }, []);
-  const run = useCallback((cmd: string, term: string) => terminalsRef.current?.send(term, `${cmd}\n`, true) ?? null, []);
+  const send = useCallback((request: SendRequest) => terminalsRef.current?.send(request) ?? false, []);
   const runOutput = useCallback((id: number) => terminalsRef.current?.runOutput(id) ?? null, []);
 
   let markdown: string;
@@ -85,7 +82,7 @@ export function App() {
           initial={0.45}
           top={
             <section className="pane pane-guide" ref={guideRef}>
-              <Guide markdown={markdown} revision={docName ? docs.revisions[docName] : undefined} docName={docName} names={docs.names} varsScope={scope} onNavigate={selectDoc} resolveAsset={assetUrl} onInsert={insert} onRun={run} runOutput={runOutput} />
+              <Guide markdown={markdown} revision={docName ? docs.revisions[docName] : undefined} docName={docName} names={docs.names} varsScope={scope} onNavigate={selectDoc} resolveAsset={assetUrl} onSend={send} runOutput={runOutput} />
             </section>
           }
           bottom={

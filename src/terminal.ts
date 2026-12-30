@@ -16,8 +16,10 @@ export interface TerminalClientOptions {
   onStatus?: (status: TerminalStatus) => void;
   onTitle?: (title: string) => void;
   onOutput?: () => void;
-  /** Take the keyboard focus once connected. */
-  focus: boolean;
+  /** Whether to take the keyboard focus, asked once connected. */
+  focus: () => boolean;
+  /** Offered what is typed; true if it is not to be sent now. */
+  onTyped?: (data: string) => boolean;
 }
 
 export class TerminalClient {
@@ -48,11 +50,13 @@ export class TerminalClient {
       socket.send(JSON.stringify({ columns: this.term.cols, rows: this.term.rows }));
       this.opts.onStatus?.('open');
       this.disposables.push(
-        this.term.onData((data) => this.sendInput(data)),
+        this.term.onData((data) => {
+          if (!this.opts.onTyped?.(data)) this.sendInput(data);
+        }),
         this.term.onBinary((data) => this.sendInput(Uint8Array.from(data, (c) => c.charCodeAt(0)))),
         this.term.onResize(({ cols, rows }) => this.sendResize(cols, rows)),
       );
-      if (this.opts.focus) this.term.focus();
+      if (this.opts.focus()) this.term.focus();
     };
 
     socket.onmessage = (ev: MessageEvent<ArrayBuffer>) => {

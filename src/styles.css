@@ -81,16 +81,16 @@ html, body, #root { height: 100%; margin: 0; }
 .code-block { border: 1px solid var(--border); border-radius: 6px; margin: 12px 0; overflow: hidden; background: var(--code-bg); }
 .code-block-bar {
   display: flex; align-items: center; justify-content: space-between;
+  /* In a narrow pane the buttons go below the language or file name instead of squeezing it. */
+  flex-wrap: wrap; row-gap: 4px;
   padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--border);
   font-size: 12px; color: var(--muted);
 }
-/* In a narrow pane the buttons go below the file name instead of squeezing it. */
-.quoted-code .code-block-bar { flex-wrap: wrap; row-gap: 4px; }
-.quoted-code .code-actions { margin-left: auto; }
-.code-lang { font-family: Menlo, monospace; }
-.code-actions { display: flex; gap: 6px; }
+.code-block-bar .code-actions { margin-left: auto; }
+.code-lang { min-width: 0; overflow-wrap: anywhere; font-family: Menlo, monospace; }
+.code-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .code-actions button {
-  font-size: 12px; padding: 3px 10px; border-radius: 4px; cursor: pointer;
+  font-size: 12px; padding: 3px 10px; border-radius: 4px; cursor: pointer; white-space: nowrap;
   border: 1px solid var(--border); background: var(--bg); color: var(--fg);
 }
 .code-actions button:hover { filter: brightness(0.95); }
@@ -147,7 +147,7 @@ html, body, #root { height: 100%; margin: 0; }
 .mermaid-block { margin: 12px 0; overflow-x: auto; text-align: center; }
 .mermaid-block svg { max-width: 100%; height: auto; }
 .mermaid-error { flex: 1; min-width: 0; margin-left: 12px; color: #cf222e; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.code-actions button:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+.code-actions button:disabled, .code-actions button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; filter: none; }
 /* `{{NAME}}` placeholders inside a code block: click to type a value (see src/vars.ts). */
 .code-block .var {
   border-radius: 3px; padding: 0 3px; margin: 0 -1px; cursor: text;

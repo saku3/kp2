@@ -270,18 +270,40 @@ function nextDocLink(block: HTMLElement): HTMLElement | undefined {
  * After the last block, step mode puts focus on the link to the next document instead, so Enter
  * opens it, and there on its first block (see App). It waits for that Enter rather than opening
  * the document itself: the output of the last command is still to be read.
+ *
+ * With `move` false, only the current step changes: nothing is scrolled or focused.
  */
-export function advanceStep(block: HTMLElement): void {
+export function advanceStep(block: HTMLElement, move = true): void {
   const all = allBlocks();
   const next = all[all.indexOf(block) + 1];
-  if (on) scrollPast(block);
+  const go = on && move;
+  if (go) scrollPast(block);
   if (next) {
-    if (on) focusStep(next, false);
-    else markStep(next);
+    // The next block may have nothing to focus, if it cannot be run. Then not on this one either,
+    // where Enter would run it again.
+    if (!go) markStep(next);
+    else if (!focusStep(next, false) && block.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     return;
   }
   setCurrent(scopeOf(block), null);
-  if (on) nextDocLink(block)?.focus({ preventScroll: true });
+  if (go) nextDocLink(block)?.focus({ preventScroll: true });
+}
+
+/**
+ * advanceStep for a command that is sent later, when its terminal has opened: call this before, and
+ * what it returns once the command is sent. If the block is no longer shown by then, because of
+ * another document or an edit, the step after it is still recorded.
+ */
+export function planAdvance(block: HTMLElement): (move: boolean) => void {
+  const all = allBlocks();
+  const next = all[all.indexOf(block) + 1];
+  const scope = scopeOf(block);
+  const id = idOf(block);
+  const nextId = next ? idOf(next) : null;
+  return (move) => {
+    if (block.isConnected) advanceStep(block, move);
+    else if ((current.get(scope) ?? id) === id) setCurrent(scope, nextId);
+  };
 }
 
 /** Go back to the current step of the shown document. False when there is none. */

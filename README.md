@@ -293,7 +293,7 @@ watch -n1 'lsns -t pid'
 - **×** closes a terminal and ends its shell, along with what runs in it. The main one cannot be closed. Drag the dividers to change the heights
 - At most 4 can be open, the main one included. A block for a fifth cannot be run until one is closed
 - A name has up to 24 letters, digits, `-` and `_`. A `term` that cannot be read disables **Run** and **Insert** and shows why, instead of sending the command to another terminal
-- Pressing **Run** twice while a terminal is still opening runs both commands, but **Copy output** does not tell their outputs apart
+- While a terminal opens (usually under a second), no other block can be run, so commands run in the order you pressed them. The block shows **Opening…**, and step mode goes on once the command is sent
 - kp2 0.3.0 and earlier ignore `term` and send every block to the one terminal, where a command such as `watch` would take the next ones as its input
 
 ## Security
@@ -326,6 +326,8 @@ vite.config.ts            Localhost bind for the dev server and the proxy to kp2
 src/terminal.ts           WebSocket client for the terminal protocol (input, output, resize, flow control)
 src/TerminalPane.tsx      One terminal: xterm.js + fit addon + resize/copy/paste
 src/TerminalStack.tsx     All terminals, one above the other, and sending text to one by name
+src/sender.ts             Sending a command once its terminal is ready, in order
+src/shares.ts             The heights of the terminals
 src/terminals.ts          Which terminals are open
 src/term-target.ts        Reading {term=name} from a code block
 src/settle.ts             Waiting until a new shell can be typed into

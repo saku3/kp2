@@ -36,6 +36,8 @@ interface Props {
   onReady: (name: string, handle: TerminalHandle | null) => void;
   /** The shell can be typed into now (or, with false, the connection failed before that). */
   onSettled: (name: string, ready: boolean) => void;
+  /** Offered what is typed; true if it is kept, to be sent later. */
+  onTyped: (name: string, data: string) => boolean;
   /** Close the terminal. Without it there is no close button. */
   onClose?: (name: string) => void;
 }
@@ -69,7 +71,7 @@ interface RunMark {
 
 type CopyState = 'idle' | 'copied' | 'failed';
 
-export function TerminalPane({ name, showName, onReady, onSettled, onClose }: Props) {
+export function TerminalPane({ name, showName, onReady, onSettled, onTyped, onClose }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<TerminalStatus>('connecting');
   const [title, setTitle] = useState('');
@@ -131,8 +133,10 @@ export function TerminalPane({ name, showName, onReady, onSettled, onClose }: Pr
     let unmounted = false;
     const client = new TerminalClient(term, {
       wsUrl: WS_URL,
-      // A terminal opened by a Run must not take the focus from the next step; TerminalStack.tsx decides.
-      focus: name === MAIN || reconnectKey > 0,
+      // Not taken from where the reader is by now, such as on a step. A terminal opened by a Run
+      // gets it when the command is sent (sender.ts).
+      focus: () => (name === MAIN || reconnectKey > 0) && (document.activeElement ?? document.body) === document.body,
+      onTyped: (data) => onTyped(name, data),
       onStatus: (s) => {
         if (unmounted) return;
         setStatus(s);
@@ -196,7 +200,7 @@ export function TerminalPane({ name, showName, onReady, onSettled, onClose }: Pr
       // (React StrictMode dev double-mount) makes it throw. Deferring dispose lets that timer run first.
       setTimeout(() => term.dispose(), 0);
     };
-  }, [name, onReady, onSettled, reconnectKey]);
+  }, [name, onReady, onSettled, onTyped, reconnectKey]);
 
   return (
     <div className="terminal-pane" role="group" aria-label={`Terminal ${name}`}>

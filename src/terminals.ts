@@ -36,6 +36,19 @@ export function closeTerminal(name: string): void {
   if (name !== MAIN && names.includes(name)) set(names.filter((n) => n !== name));
 }
 
+// The code block whose Run or Insert waits for a terminal to open (see sender.ts). Until then no
+// other block can be run.
+let opening: string | null = null;
+
+export function setOpening(by: string | null): void {
+  opening = by;
+  listeners.forEach((l) => l());
+}
+
+export function useOpening(): string | null {
+  return useSyncExternalStore(subscribe, () => opening);
+}
+
 export function useTerminals(): readonly string[] {
   return useSyncExternalStore(subscribe, getTerminals);
 }

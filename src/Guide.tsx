@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type MouseEvent, type SyntheticEvent } from 'react';
+import { createContext, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode, type MouseEvent, type SyntheticEvent } from 'react';
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown';
 import { diffKinds } from './diff';
 import { openInEditor, parseEditorLink } from './editor';
@@ -12,10 +12,11 @@ import remarkGfm from 'remark-gfm';
 import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
 import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
+import type { SendRequest } from './sender';
 import { Tokens } from './Tokens';
 import { MAIN } from './term-target';
-import { MAX_TERMINALS, useHasRoomFor } from './terminals';
-import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, readOn, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
+import { MAX_TERMINALS, useHasRoomFor, useOpening } from './terminals';
+import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, planAdvance, readOn, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
 
 interface Props {
@@ -31,13 +32,8 @@ interface Props {
   onNavigate: (name: string) => void;
   /** URL for a file in the folder (relative path), used for images; see assetUrl in docs.ts. */
   resolveAsset: (name: string) => Promise<string>;
-  /** Type the command into the terminal with this name, which is opened if needed. */
-  onInsert: (command: string, term: string) => void;
-  /**
-   * The same, and press Enter. Null if it was not sent (the terminal is disconnected);
-   * otherwise an id for runOutput, itself null if the Run is not tracked.
-   */
-  onRun: (command: string, term: string) => { id: number | null } | null;
+  /** Send text to a terminal; false if it is not taken. See sender.ts. */
+  onSend: (request: SendRequest) => boolean;
   /** The terminal text of a Run, from its prompt up to the next Run; null if it is no longer there. */
   runOutput: (id: number) => string | null;
 }
@@ -95,8 +91,7 @@ const GuideContext = createContext<GuideContextValue>({
   varsScope: '',
   onNavigate: () => {},
   resolveAsset: (name) => Promise.resolve(name),
-  onInsert: () => {},
-  onRun: () => null,
+  onSend: () => false,
   runOutput: () => null,
 });
 
@@ -111,7 +106,7 @@ interface CodeBlockProps {
 }
 
 function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProps) {
-  const { onInsert, onRun, runOutput, varsScope } = useContext(GuideContext);
+  const { onSend, runOutput, varsScope } = useContext(GuideContext);
   const runnable = isRunnable(lang);
   const values = useVars(varsScope);
   // Literal runs as highlighted tokens, and placeholders. The colours come from the text as written,
@@ -148,9 +143,10 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
   // values that get substituted, and nothing else is transformed.
   const command = substitute(code.replace(/\n$/, ''), values);
   const missing = missingVars(command, values);
-  const hasRoom = useHasRoomFor(term);
+  const dryRun = useDryRun();
+  const hasRoom = useHasRoomFor(term) || dryRun; // a dry run opens none
   // Shown in the block as well: unlike an empty placeholder, nothing else there tells why Run is disabled.
-  const noTerminal = termError ? `Unknown terminal: ${termError}` : hasRoom ? null : `Close a terminal first (at most ${MAX_TERMINALS})`;
+  const noTerminal = termError ? `Bad terminal: ${termError}` : hasRoom ? null : `Close a terminal first (at most ${MAX_TERMINALS})`;
   const blocked = missing.length > 0 || noTerminal !== null;
   const blockedTitle = noTerminal ?? `Fill in ${missing.join(', ')} first`;
   const terminalLabel = term === MAIN ? 'terminal' : `terminal "${term}"`;
@@ -172,21 +168,38 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
     return () => clearTimeout(t);
   }, [outputState]);
   const blockRef = useRef<HTMLDivElement>(null);
-  const dryRun = useDryRun();
   const dryRunDone = useDryRunDone(varsScope, stepId);
+  // While a terminal opens for one block, no block can be run (see sender.ts). The buttons are not
+  // `disabled`, which would take the focus from them.
+  const blockId = useId();
+  const opening = useOpening();
+  const openingTitle = opening === null ? null : 'Wait for the terminal to open';
+  const insertCommand = () => {
+    // Bracketed paste keeps a multi-line snippet editable as a single input in zsh/bash.
+    onSend({ term, text: `\x1b[200~${command}\x1b[201~`, run: false, by: blockId, onSent: () => {} });
+  };
   const runCommand = () => {
+    if (opening !== null) return;
     if (isDryRun()) {
       if (stepId !== undefined) markDryRunDone(varsScope, stepId);
       if (blockRef.current) advanceStep(blockRef.current);
       return;
     }
-    const run = onRun(command, term);
-    if (!run) return; // nothing ran, so stay on this block
-    setRunId(run.id);
-    setOutputState('idle');
-    // Run puts focus in the terminal; step mode moves it on to the next block's Run instead.
-    // After the last block it moves to the link to the next document, or stays in the terminal.
-    if (blockRef.current) advanceStep(blockRef.current);
+    const advance = blockRef.current && planAdvance(blockRef.current);
+    // Stay on this block until the command is sent, or if it never is.
+    onSend({
+      term,
+      text: `${command}\n`,
+      run: true,
+      by: blockId,
+      onSent: ({ id, focusKept }) => {
+        setRunId(id);
+        setOutputState('idle');
+        // Run puts focus in the terminal; step mode moves it on to the next block's Run instead.
+        // After the last block it moves to the link to the next document, or stays in the terminal.
+        advance?.(focusKept);
+      },
+    });
   };
   const stepMode = useStepMode();
   const isCurrent = useCurrentStep(varsScope) === stepId && stepMode && runnable;
@@ -234,15 +247,17 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
             <>
               <button
                 className="btn-insert"
-                title={dryRun ? 'Dry run: nothing is sent to the terminal' : blocked ? blockedTitle : `Type into ${terminalLabel} (no Enter)`}
+                aria-disabled={opening !== null}
+                title={dryRun ? 'Dry run: nothing is sent to the terminal' : blocked ? blockedTitle : (openingTitle ?? `Type into ${terminalLabel} (no Enter)`)}
                 disabled={blocked || dryRun}
-                onClick={() => onInsert(command, term)}
+                onClick={insertCommand}
               >
                 Insert
               </button>
               <button
                 className={`btn-run${dryRun ? ' is-dry' : ''}`}
-                title={blocked ? blockedTitle : dryRun ? 'Dry run: go on without sending the command' : `Type into ${terminalLabel} and press Enter`}
+                aria-disabled={opening !== null}
+                title={blocked ? blockedTitle : dryRun ? 'Dry run: go on without sending the command' : (openingTitle ?? `Type into ${terminalLabel} and press Enter`)}
                 disabled={blocked}
                 // From the keyboard (detail 0), step mode first scrolls to a block that is out of view.
                 onClick={(e) => {
@@ -258,7 +273,7 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
                   if (e.key === 'Enter' && e.repeat) e.preventDefault();
                 }}
               >
-                {dryRun ? 'Dry run' : 'Run'}
+                {opening === blockId ? 'Opening…' : dryRun ? 'Dry run' : 'Run'}
               </button>
               {runId !== null && (
                 <button
@@ -373,10 +388,14 @@ function parsePreChild(children: ReactNode): { lang: string; code: string } | nu
 }
 
 function GuidePre({ children, ...rest }: ComponentProps<'pre'> & ExtraProps & { 'data-step-id'?: string; 'data-term'?: string; 'data-term-error'?: string }) {
+  const { varsScope } = useContext(GuideContext);
   const parsed = parsePreChild(children);
   if (!parsed) return <pre>{children}</pre>;
   if (parsed.lang === 'mermaid') return <MermaidBlock code={parsed.code.replace(/\n$/, '')} />;
-  return <CodeBlock {...parsed} stepId={rest['data-step-id']} term={rest['data-term']} termError={rest['data-term-error']} />;
+  const term = rest['data-term'];
+  // Another block when it has other code or another terminal: the last Run was not of this one.
+  const key = JSON.stringify([varsScope, term, parsed.lang, parsed.code]);
+  return <CodeBlock key={key} {...parsed} stepId={rest['data-step-id']} term={term} termError={rest['data-term-error']} />;
 }
 
 /**
@@ -521,10 +540,10 @@ const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : default
 const remarkPlugins = [remarkGfm, remarkBr, remarkAlert];
 const rehypePlugins = [rehypeStep];
 
-export function Guide({ markdown, revision, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }: Props) {
+export function Guide({ markdown, revision, docName, names, varsScope, onNavigate, resolveAsset, onSend, runOutput }: Props) {
   const stepMode = useStepMode();
   return (
-    <GuideContext.Provider value={{ revision, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }}>
+    <GuideContext.Provider value={{ revision, docName, names, varsScope, onNavigate, resolveAsset, onSend, runOutput }}>
       <article className={`guide${stepMode ? ' step-mode' : ''}`} data-step-scope={varsScope}>
         <Markdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={urlTransform} components={components}>
           {markdown}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseTarget } from './term-target';
 
 describe('parseTarget', () => {
-  it.each(['bash', 'bash {1,3}', 'bash title="long term plan"', 'bash {longterm=x}', ''])('%j goes to the main terminal', (info) => {
+  it.each(['bash', 'bash {1,3}', 'bash title="long term plan"', 'bash {longterm=x}', 'bash {term-x=y}', 'bash a term', 'bash {title="log term=observe output"}', "bash title='{term=observe}'", ''])('%j goes to the main terminal', (info) => {
     expect(parseTarget(info)).toEqual({ term: 'main' });
   });
 
@@ -14,6 +14,7 @@ describe('parseTarget', () => {
     ['bash {term=observe other}', 'observe'],
     ['bash {1,3} {term=observe}', 'observe'],
     ['bash {term=main}', 'main'],
+    ['bash {title="a term" term=observe}', 'observe'],
   ])('%j goes to %j', (info, term) => {
     expect(parseTarget(info)).toEqual({ term });
   });
@@ -22,6 +23,13 @@ describe('parseTarget', () => {
     'bash term=observe', // no braces
     'bash {term=observe', // not closed
     'bash {term=}',
+    'bash {term}',
+    'bash {term:observe}',
+    'bash {term: observe}',
+    'bash {Term=observe}',
+    'bash {1,3, term}',
+    'bash {title=a} term=observe',
+    'bash {term=a} term=b',
     'bash {term = observe}',
     'bash {term=a.b}',
     'bash {term="observe"}',
