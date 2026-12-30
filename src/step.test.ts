@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { forgetAllSteps, forgetFolderSteps, getCurrentStep, getDryRun, markStep, setDryRun, setStepMode } from './step';
+import { forgetAllSteps, forgetFolderSteps, getCurrentStep, isDryRun, isDryRunDone, markDryRunDone, markStep, setDryRun, setStepMode } from './step';
 
 const A = JSON.stringify(['notes', 'a.md']);
 const B = JSON.stringify(['other', 'b.md']);
@@ -40,17 +40,35 @@ describe('dry run', () => {
     setDryRun(true);
     markStep(block(A, 'a9'));
     setStepMode(false);
-    expect(getDryRun()).toBeNull();
+    expect(isDryRun()).toBe(false);
     expect(getCurrentStep(A)).toBe('a2');
   });
 
-  it('has a different number each time', () => {
+  it('marks a block only in its own document, and only as it was written', () => {
     setDryRun(true);
-    const first = getDryRun();
+    markDryRunDone(A, '1/1:echo A1');
+    expect(isDryRunDone(A, '1/1:echo A1')).toBe(true);
+    expect(isDryRunDone(B, '1/1:echo A1')).toBe(false);
+    expect(isDryRunDone(A, '1/1:echo edited')).toBe(false);
+    expect(isDryRunDone(A, undefined)).toBe(false); // no longer runnable
+  });
+
+  it('starts without the marks of the one before', () => {
+    setDryRun(true);
+    markDryRunDone(A, 'a1');
     setDryRun(false);
+    expect(isDryRunDone(A, 'a1')).toBe(false);
     setDryRun(true);
-    expect(first).not.toBeNull();
-    expect(getDryRun()).not.toBe(first);
+    expect(isDryRunDone(A, 'a1')).toBe(false);
+  });
+
+  it('forgets the marks of a forgotten folder', () => {
+    setDryRun(true);
+    markDryRunDone(A, 'a1');
+    markDryRunDone(B, 'b1');
+    forgetFolderSteps('notes');
+    expect(isDryRunDone(A, 'a1')).toBe(false);
+    expect(isDryRunDone(B, 'b1')).toBe(true);
   });
 
   it('does not bring back steps of a closed shell', () => {

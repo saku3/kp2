@@ -12,7 +12,7 @@ const StepIcon = () => (
  */
 export function StepToggle({ scope }: { scope: string }) {
   const on = useStepMode();
-  const dryRun = useDryRun() !== null;
+  const dryRun = useDryRun();
   const hasCurrent = useCurrentStep(scope) !== null;
   return (
     <>

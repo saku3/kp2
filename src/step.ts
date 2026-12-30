@@ -56,13 +56,15 @@ function setCurrent(scope: string, id: string | null): void {
 //
 // It moves the current step past blocks that did not run, so the steps from before it are kept
 // aside and put back when it ends: a real run goes on where the real one was.
-let dryRun: { id: number; stepsBefore: Map<string, string> } | null = null;
-let dryRuns = 0;
+//
+// The blocks gone through are remembered by document and block id, not in the rendered block: React
+// reuses that for another block when the document is switched or edited.
+let dryRun: { stepsBefore: Map<string, string>; done: Map<string, Set<string>> } | null = null;
 
 export function setDryRun(value: boolean): void {
   if (value === (dryRun !== null)) return;
   if (value) {
-    dryRun = { id: ++dryRuns, stepsBefore: new Map(current) };
+    dryRun = { stepsBefore: new Map(current), done: new Map() };
   } else {
     current.clear();
     dryRun?.stepsBefore.forEach((id, scope) => current.set(scope, id));
@@ -71,16 +73,38 @@ export function setDryRun(value: boolean): void {
   listeners.forEach((l) => l());
 }
 
-/** Number of the dry run in progress, different for each one; null when Run sends commands. */
-export function getDryRun(): number | null {
-  return dryRun?.id ?? null;
+/** Whether a dry run is in progress, so Run must not send its command. */
+export function isDryRun(): boolean {
+  return dryRun !== null;
 }
 
-export function useDryRun(): number | null {
+export function useDryRun(): boolean {
   return useSyncExternalStore((l) => {
     listeners.add(l);
     return () => listeners.delete(l);
-  }, getDryRun);
+  }, isDryRun);
+}
+
+/** Remember that the dry run in progress went through this block. */
+export function markDryRunDone(scope: string, id: string): void {
+  if (!dryRun) return;
+  dryRun.done.set(scope, new Set(dryRun.done.get(scope)).add(id));
+  listeners.forEach((l) => l());
+}
+
+/** Whether the dry run in progress went through this block. */
+export function isDryRunDone(scope: string, id: string | undefined): boolean {
+  return id !== undefined && (dryRun?.done.get(scope)?.has(id) ?? false);
+}
+
+export function useDryRunDone(scope: string, id: string | undefined): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => isDryRunDone(scope, id),
+  );
 }
 
 /** Forget the current step of every document: they all run in the one terminal, whose shell is new. */
@@ -94,7 +118,10 @@ export function forgetAllSteps(): void {
 export function forgetFolderSteps(label: string): void {
   const inFolder = (scope: string) => (JSON.parse(scope) as string[])[0] === label;
   for (const scope of [...current.keys()].filter(inFolder)) setCurrent(scope, null);
-  for (const scope of [...(dryRun?.stepsBefore.keys() ?? [])].filter(inFolder)) dryRun?.stepsBefore.delete(scope);
+  for (const kept of dryRun ? [dryRun.stepsBefore, dryRun.done] : []) {
+    for (const scope of [...kept.keys()].filter(inFolder)) kept.delete(scope);
+  }
+  listeners.forEach((l) => l());
 }
 
 /** Id of the document's current step, or null when there is none. */
