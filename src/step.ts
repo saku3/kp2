@@ -13,6 +13,7 @@ let on = (() => {
 const listeners = new Set<() => void>();
 
 export function setStepMode(value: boolean): void {
+  if (!value) setDryRun(false); // its switch is only shown in step mode
   on = value;
   try {
     localStorage.setItem(LS_KEY, value ? '1' : '0');
@@ -49,27 +50,65 @@ function setCurrent(scope: string, id: string | null): void {
   listeners.forEach((l) => l());
 }
 
+// Dry run, a part of step mode: a Run goes on to the next block as usual but sends nothing to the
+// terminal, to go through a runbook without its effects. In memory only, so a reload never leaves
+// the user unsure whether commands are sent.
+//
+// It moves the current step past blocks that did not run, so the steps from before it are kept
+// aside and put back when it ends: a real run goes on where the real one was.
+let dryRun: { id: number; stepsBefore: Map<string, string> } | null = null;
+let dryRuns = 0;
+
+export function setDryRun(value: boolean): void {
+  if (value === (dryRun !== null)) return;
+  if (value) {
+    dryRun = { id: ++dryRuns, stepsBefore: new Map(current) };
+  } else {
+    current.clear();
+    dryRun?.stepsBefore.forEach((id, scope) => current.set(scope, id));
+    dryRun = null;
+  }
+  listeners.forEach((l) => l());
+}
+
+/** Number of the dry run in progress, different for each one; null when Run sends commands. */
+export function getDryRun(): number | null {
+  return dryRun?.id ?? null;
+}
+
+export function useDryRun(): number | null {
+  return useSyncExternalStore((l) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, getDryRun);
+}
+
 /** Forget the current step of every document: they all run in the one terminal, whose shell is new. */
 export function forgetAllSteps(): void {
   current.clear();
+  dryRun?.stepsBefore.clear();
   listeners.forEach((l) => l());
 }
 
 /** Forget the current steps of the folder with this label (the first part of a scope, see App). */
 export function forgetFolderSteps(label: string): void {
-  for (const scope of [...current.keys()]) {
-    if ((JSON.parse(scope) as string[])[0] === label) setCurrent(scope, null);
-  }
+  const inFolder = (scope: string) => (JSON.parse(scope) as string[])[0] === label;
+  for (const scope of [...current.keys()].filter(inFolder)) setCurrent(scope, null);
+  for (const scope of [...(dryRun?.stepsBefore.keys() ?? [])].filter(inFolder)) dryRun?.stepsBefore.delete(scope);
 }
 
 /** Id of the document's current step, or null when there is none. */
+export function getCurrentStep(scope: string): string | null {
+  return current.get(scope) ?? null;
+}
+
 export function useCurrentStep(scope: string): string | null {
   return useSyncExternalStore(
     (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => current.get(scope) ?? null,
+    () => getCurrentStep(scope),
   );
 }
 
