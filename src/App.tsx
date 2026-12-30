@@ -7,7 +7,7 @@ import { StepToggle } from './StepToggle';
 import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, syncStep } from './step';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
-import { TerminalPane, type TerminalHandle } from './TerminalPane';
+import { TerminalStack, type TerminalsHandle } from './TerminalStack';
 
 export function App() {
   const docs = useSyncExternalStore(subscribeDocs, getDocsState);
@@ -51,29 +51,17 @@ export function App() {
     return () => cancelAnimationFrame(id);
   }, [source, scope, loaded]);
 
-  const terminalRef = useRef<TerminalHandle | null>(null);
-  const onReady = useCallback((h: TerminalHandle | null) => {
-    terminalRef.current = h;
+  const terminalsRef = useRef<TerminalsHandle | null>(null);
+  const onReady = useCallback((h: TerminalsHandle | null) => {
+    terminalsRef.current = h;
   }, []);
 
-  const insert = useCallback((cmd: string) => {
-    const t = terminalRef.current;
-    if (!t) return;
+  const insert = useCallback((cmd: string, term: string) => {
     // Bracketed paste keeps a multi-line snippet editable as a single input in zsh/bash.
-    t.send(`\x1b[200~${cmd}\x1b[201~`);
-    t.focus();
+    terminalsRef.current?.send(term, `\x1b[200~${cmd}\x1b[201~`, false);
   }, []);
-
-  const run = useCallback((cmd: string) => {
-    const t = terminalRef.current;
-    if (!t?.isOpen()) return null;
-    const id = t.markRun(); // before sending, so the mark is on the prompt the command is typed after
-    t.send(`${cmd}\n`);
-    t.focus();
-    return { id };
-  }, []);
-
-  const runOutput = useCallback((id: number) => terminalRef.current?.runOutput(id) ?? null, []);
+  const run = useCallback((cmd: string, term: string) => terminalsRef.current?.send(term, `${cmd}\n`, true) ?? null, []);
+  const runOutput = useCallback((id: number) => terminalsRef.current?.runOutput(id) ?? null, []);
 
   let markdown: string;
   if (docName && docName in docs.contents) markdown = docs.contents[docName];
@@ -102,12 +90,12 @@ export function App() {
           }
           bottom={
             <section className="pane pane-right">
-              {/* The terminal is always the bottom pane so showing/hiding the editor never re-mounts it. */}
+              {/* The terminals are always the bottom pane so showing/hiding the editor never re-mounts them. */}
               <SplitPane
                 storageKey="kp2.editorSplit"
                 topHidden={!(editor?.available && editorShown)}
                 top={editor?.available && editorLoaded ? <iframe className="editor-frame" src={editor.url} title="Editor" allow="clipboard-read; clipboard-write" /> : null}
-                bottom={<TerminalPane onReady={onReady} />}
+                bottom={<TerminalStack onReady={onReady} />}
               />
             </section>
           }

@@ -13,6 +13,8 @@ import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
 import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
 import { Tokens } from './Tokens';
+import { MAIN } from './term-target';
+import { MAX_TERMINALS, useHasRoomFor } from './terminals';
 import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, readOn, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
 
@@ -29,12 +31,13 @@ interface Props {
   onNavigate: (name: string) => void;
   /** URL for a file in the folder (relative path), used for images; see assetUrl in docs.ts. */
   resolveAsset: (name: string) => Promise<string>;
-  onInsert: (command: string) => void;
+  /** Type the command into the terminal with this name, which is opened if needed. */
+  onInsert: (command: string, term: string) => void;
   /**
-   * Type the command and press Enter. Null if it was not sent (the terminal is disconnected);
+   * The same, and press Enter. Null if it was not sent (the terminal is disconnected);
    * otherwise an id for runOutput, itself null if the Run is not tracked.
    */
-  onRun: (command: string) => { id: number | null } | null;
+  onRun: (command: string, term: string) => { id: number | null } | null;
   /** The terminal text of a Run, from its prompt up to the next Run; null if it is no longer there. */
   runOutput: (id: number) => string | null;
 }
@@ -97,7 +100,17 @@ const GuideContext = createContext<GuideContextValue>({
   runOutput: () => null,
 });
 
-function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?: string }) {
+interface CodeBlockProps {
+  lang: string;
+  code: string;
+  stepId?: string;
+  /** The terminal a runnable block is sent to. */
+  term?: string;
+  /** Why the terminal written in the block cannot be read. */
+  termError?: string;
+}
+
+function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProps) {
   const { onInsert, onRun, runOutput, varsScope } = useContext(GuideContext);
   const runnable = isRunnable(lang);
   const values = useVars(varsScope);
@@ -135,8 +148,12 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
   // values that get substituted, and nothing else is transformed.
   const command = substitute(code.replace(/\n$/, ''), values);
   const missing = missingVars(command, values);
-  const blocked = missing.length > 0;
-  const blockedTitle = `Fill in ${missing.join(', ')} first`;
+  const hasRoom = useHasRoomFor(term);
+  // Shown in the block as well: unlike an empty placeholder, nothing else there tells why Run is disabled.
+  const noTerminal = termError ? `Unknown terminal: ${termError}` : hasRoom ? null : `Close a terminal first (at most ${MAX_TERMINALS})`;
+  const blocked = missing.length > 0 || noTerminal !== null;
+  const blockedTitle = noTerminal ?? `Fill in ${missing.join(', ')} first`;
+  const terminalLabel = term === MAIN ? 'terminal' : `terminal "${term}"`;
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -163,7 +180,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
       if (blockRef.current) advanceStep(blockRef.current);
       return;
     }
-    const run = onRun(command);
+    const run = onRun(command, term);
     if (!run) return; // nothing ran, so stay on this block
     setRunId(run.id);
     setOutputState('idle');
@@ -205,6 +222,8 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
       <div className="code-block-bar">
         <span className="code-lang">
           {lang || 'text'}
+          {term !== MAIN && <span className="term-target" title={`Sent to ${terminalLabel}`}>→ {term}</span>}
+          {runnable && noTerminal && <span className="dry-run-mark">{noTerminal}</span>}
           {dryRunDone && <span className="dry-run-mark">dry run, not executed</span>}
         </span>
         <span className="code-actions">
@@ -215,15 +234,15 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
             <>
               <button
                 className="btn-insert"
-                title={dryRun ? 'Dry run: nothing is sent to the terminal' : blocked ? blockedTitle : 'Type into terminal (no Enter)'}
+                title={dryRun ? 'Dry run: nothing is sent to the terminal' : blocked ? blockedTitle : `Type into ${terminalLabel} (no Enter)`}
                 disabled={blocked || dryRun}
-                onClick={() => onInsert(command)}
+                onClick={() => onInsert(command, term)}
               >
                 Insert
               </button>
               <button
                 className={`btn-run${dryRun ? ' is-dry' : ''}`}
-                title={blocked ? blockedTitle : dryRun ? 'Dry run: go on without sending the command' : 'Type into terminal and press Enter'}
+                title={blocked ? blockedTitle : dryRun ? 'Dry run: go on without sending the command' : `Type into ${terminalLabel} and press Enter`}
                 disabled={blocked}
                 // From the keyboard (detail 0), step mode first scrolls to a block that is out of view.
                 onClick={(e) => {
@@ -353,11 +372,11 @@ function parsePreChild(children: ReactNode): { lang: string; code: string } | nu
   return { lang, code };
 }
 
-function GuidePre({ children, ...rest }: ComponentProps<'pre'> & ExtraProps & { 'data-step-id'?: string }) {
+function GuidePre({ children, ...rest }: ComponentProps<'pre'> & ExtraProps & { 'data-step-id'?: string; 'data-term'?: string; 'data-term-error'?: string }) {
   const parsed = parsePreChild(children);
   if (!parsed) return <pre>{children}</pre>;
   if (parsed.lang === 'mermaid') return <MermaidBlock code={parsed.code.replace(/\n$/, '')} />;
-  return <CodeBlock {...parsed} stepId={rest['data-step-id']} />;
+  return <CodeBlock {...parsed} stepId={rest['data-step-id']} term={rest['data-term']} termError={rest['data-term-error']} />;
 }
 
 /**

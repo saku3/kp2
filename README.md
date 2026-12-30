@@ -277,6 +277,25 @@ Drag the divider between the runbook on the left and the terminal on the right t
 - The PTY is resized to follow window and pane resizes
 - If the connection drops, press **Reconnect** at the top of the terminal
 
+### More than one terminal
+
+To watch something in one terminal while running commands in another, name a terminal after the language of a code block:
+
+````markdown
+```bash {term=observe}
+watch -n1 'lsns -t pid'
+```
+````
+
+- **Run** and **Insert** send this block to the terminal `observe`, shown as `→ observe` on the block. It opens below the others the first time; opening the runbook opens nothing. Blocks without a `term` go to the main terminal (`main`), as before
+- Every terminal is a shell of its own, started in the workspace: the directory and variables of one are not seen in another
+- Terminals stay open when you go to another runbook, and the same name there means the same shell. Reloading the page ends them all
+- **×** closes a terminal and ends its shell, along with what runs in it. The main one cannot be closed. Drag the dividers to change the heights
+- At most 4 can be open, the main one included. A block for a fifth cannot be run until one is closed
+- A name has up to 24 letters, digits, `-` and `_`. A `term` that cannot be read disables **Run** and **Insert** and shows why, instead of sending the command to another terminal
+- Pressing **Run** twice while a terminal is still opening runs both commands, but **Copy output** does not tell their outputs apart
+- kp2 0.3.0 and earlier ignore `term` and send every block to the one terminal, where a command such as `watch` would take the next ones as its input
+
 ## Security
 
 This tool can run arbitrary commands on your local machine.
@@ -305,7 +324,11 @@ server/                   Rust backend (the single kp2 binary)
   src/events.rs           Server-sent events (/api/events)
 vite.config.ts            Localhost bind for the dev server and the proxy to kp2
 src/terminal.ts           WebSocket client for the terminal protocol (input, output, resize, flow control)
-src/TerminalPane.tsx      xterm.js + fit addon + resize/copy/paste
+src/TerminalPane.tsx      One terminal: xterm.js + fit addon + resize/copy/paste
+src/TerminalStack.tsx     All terminals, one above the other, and sending text to one by name
+src/terminals.ts          Which terminals are open
+src/term-target.ts        Reading {term=name} from a code block
+src/settle.ts             Waiting until a new shell can be typed into
 src/Guide.tsx             Markdown rendering, the Copy / Insert / Run buttons and link handling
 src/github.ts             Parsing GitHub permalinks and fetching the lines they point at
 src/GithubSnippet.tsx     The quoted lines of a GitHub permalink
@@ -321,5 +344,6 @@ src/DocsPicker.tsx        Folder / runbook selector in the header and the folder
 src/editor.ts             Editor availability, show/hide state, vscode: link handling
 src/EditorToggle.tsx      The Editor button in the header
 src/SplitPane.tsx         Vertical editor / terminal split (drag to change the ratio)
+src/drag.ts               Following the drag of a divider
 src/App.tsx               Two-pane layout
 ```

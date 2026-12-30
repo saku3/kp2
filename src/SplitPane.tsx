@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { followDrag } from './drag';
 
 interface Props {
   /** First pane: top (vertical) or left (horizontal). */
@@ -36,31 +37,18 @@ export function SplitPane({ top, bottom, horizontal = false, topHidden = false, 
     }
   }, [ratio, storageKey]);
 
-  // Pointer capture keeps move/up events coming to the divider even when the pointer is
-  // released over an iframe, the terminal canvas, or outside the window.
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const divider = e.currentTarget;
-    divider.setPointerCapture(e.pointerId);
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect) return;
     setDragging(true);
-    const move = (ev: PointerEvent) => {
-      const r = horizontal ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height;
-      setRatio(Math.min(0.9, Math.max(0.1, r)));
-    };
-    const up = () => {
-      setDragging(false);
-      divider.removeEventListener('pointermove', move);
-      divider.removeEventListener('pointerup', up);
-      divider.removeEventListener('pointercancel', up);
-      divider.removeEventListener('lostpointercapture', up);
-    };
-    divider.addEventListener('pointermove', move);
-    divider.addEventListener('pointerup', up);
-    divider.addEventListener('pointercancel', up);
-    divider.addEventListener('lostpointercapture', up);
+    followDrag(
+      e,
+      (ev) => {
+        const r = horizontal ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height;
+        setRatio(Math.min(0.9, Math.max(0.1, r)));
+      },
+      () => setDragging(false),
+    );
   }, [horizontal]);
 
   return (

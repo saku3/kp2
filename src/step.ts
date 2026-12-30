@@ -110,7 +110,7 @@ export function useDryRunDone(scope: string, id: string | undefined): boolean {
   );
 }
 
-/** Forget the current step of every document: they all run in the one terminal, whose shell is new. */
+/** Forget the current step of every document: a terminal they may have run in has a new shell, or is closed. */
 export function forgetAllSteps(): void {
   current.clear();
   dryRun?.stepsBefore.clear();

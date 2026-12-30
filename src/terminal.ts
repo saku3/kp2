@@ -15,6 +15,9 @@ export interface TerminalClientOptions {
   wsUrl: string;
   onStatus?: (status: TerminalStatus) => void;
   onTitle?: (title: string) => void;
+  onOutput?: () => void;
+  /** Take the keyboard focus once connected. */
+  focus: boolean;
 }
 
 export class TerminalClient {
@@ -49,7 +52,7 @@ export class TerminalClient {
         this.term.onBinary((data) => this.sendInput(Uint8Array.from(data, (c) => c.charCodeAt(0)))),
         this.term.onResize(({ cols, rows }) => this.sendResize(cols, rows)),
       );
-      this.term.focus();
+      if (this.opts.focus) this.term.focus();
     };
 
     socket.onmessage = (ev: MessageEvent<ArrayBuffer>) => {
@@ -59,6 +62,7 @@ export class TerminalClient {
       switch (cmd) {
         case ServerCmd.Output:
           this.writeOutput(payload);
+          this.opts.onOutput?.();
           break;
         case ServerCmd.Title:
           this.opts.onTitle?.(this.decoder.decode(payload));
@@ -87,10 +91,6 @@ export class TerminalClient {
     frame[0] = ClientCmd.Input.charCodeAt(0);
     frame.set(body, 1);
     this.socket.send(frame);
-  }
-
-  get isOpen(): boolean {
-    return this.socket?.readyState === WebSocket.OPEN;
   }
 
   close(): void {

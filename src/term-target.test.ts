@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { parseTarget } from './term-target';
+
+describe('parseTarget', () => {
+  it.each(['bash', 'bash {1,3}', 'bash title="long term plan"', 'bash {longterm=x}', ''])('%j goes to the main terminal', (info) => {
+    expect(parseTarget(info)).toEqual({ term: 'main' });
+  });
+
+  it.each([
+    ['bash {term=observe}', 'observe'],
+    ['bash{term=observe}', 'observe'],
+    ['bash { term=observe }', 'observe'],
+    ['bash {title=a, term=ns-2_b}', 'ns-2_b'],
+    ['bash {term=observe other}', 'observe'],
+    ['bash {1,3} {term=observe}', 'observe'],
+    ['bash {term=main}', 'main'],
+  ])('%j goes to %j', (info, term) => {
+    expect(parseTarget(info)).toEqual({ term });
+  });
+
+  it.each([
+    'bash term=observe', // no braces
+    'bash {term=observe', // not closed
+    'bash {term=}',
+    'bash {term = observe}',
+    'bash {term=a.b}',
+    'bash {term="observe"}',
+    `bash {term=${'a'.repeat(25)}}`,
+    'bash {term=a term=b}',
+    'bash {term=a} {term=b}',
+  ])('%j is an error, not the main terminal', (info) => {
+    expect(parseTarget(info)).toHaveProperty('error');
+  });
+});
