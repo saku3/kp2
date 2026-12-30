@@ -4,7 +4,7 @@ import { DocsPicker } from './DocsPicker';
 import { useEditor, useEditorShown } from './editor';
 import { EditorToggle } from './EditorToggle';
 import { StepToggle } from './StepToggle';
-import { focusCurrentStep, focusFirstStep, getStepMode, syncStep } from './step';
+import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, syncStep } from './step';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
 import { TerminalPane, type TerminalHandle } from './TerminalPane';
@@ -23,6 +23,7 @@ export function App() {
   // Start each document at the top (switching via a link or the dropdown).
   const guideRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    forgetScroll();
     guideRef.current?.scrollTo({ top: 0 });
   }, [docName]);
 

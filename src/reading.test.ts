@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingScroll } from './reading';
+import { readingScroll, sidewaysScroll } from './reading';
 
 const HEIGHT = 600;
 
@@ -42,8 +42,26 @@ describe('readingScroll', () => {
     expect(readingScroll(-900, 600, HEIGHT)).toBeNull();
   });
 
+  it('goes back to the end of a tall target that is scrolled further out', () => {
+    expect(readingScroll(-1107, 6, HEIGHT)).toBe(-594);
+    expect(readingScroll(-900, 400, HEIGHT)).toBe(-200);
+  });
+
   it('settles on a target about as tall as the pane', () => {
     expect(readTo(700, 1295)).toHaveLength(2);
     expect(readTo(-300, 300)).toEqual([-300]);
+  });
+});
+
+describe('sidewaysScroll', () => {
+  it('does nothing for a block in view, or one too wide that shows its start', () => {
+    expect(sidewaysScroll(24, 776, 800)).toBe(0);
+    expect(sidewaysScroll(0, 1200, 800)).toBe(0);
+  });
+
+  it('brings a block into view, its start first', () => {
+    expect(sidewaysScroll(-766, -14, 800)).toBe(-782);
+    expect(sidewaysScroll(300, 900, 800)).toBe(100);
+    expect(sidewaysScroll(300, 1500, 800)).toBe(300);
   });
 });

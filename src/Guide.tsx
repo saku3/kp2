@@ -291,8 +291,9 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            // As for Run: step mode first scrolls to a step that is out of view.
-            if (e.repeat || readOn(e.currentTarget.closest<HTMLElement>('.code-block.runnable'))) return;
+            // As for Run: step mode first scrolls to it if it is out of view. The rest of a long
+            // block need not be on screen to fill in a value.
+            if (e.repeat || readOn(e.currentTarget)) return;
             setDraft(value);
           }
         }}
@@ -308,7 +309,8 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
     setDraft(null);
     // Step mode: after Enter, go on to the block's next empty placeholder, or to Run once all are
     // filled (after the re-render that enables it). Leaving the field by clicking elsewhere does not.
-    if (byEnter && getStepMode()) setTimeout(() => focusStep(block), 0);
+    // Without scrolling: Enter reads on to what is out of view.
+    if (byEnter && getStepMode()) setTimeout(() => focusStep(block, false), 0);
   };
   return (
     <input

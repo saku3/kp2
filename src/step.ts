@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { readingScroll } from './reading';
+import { readingScroll, sidewaysScroll } from './reading';
 
 // Step mode: after a Run, keyboard focus moves to the next runnable code block, so Enter runs the
 // runbook one block at a time. While that block is out of view, Enter scrolls towards it instead
@@ -94,7 +94,7 @@ export function markStep(block: HTMLElement): void {
 /**
  * Make a runnable block the current step and put keyboard focus on it: on its Run button, or,
  * while a `{{NAME}}` in it is still empty (Run is disabled), on that placeholder, so Enter opens
- * it. Scrolls the block to the middle, unless `scroll` is false. Returns false if there was
+ * it. Scrolls the block to the middle (a tall one to its start), unless `scroll` is false. Returns false if there was
  * nothing to focus.
  */
 export function focusStep(block: HTMLElement | null | undefined, scroll = true): boolean {
@@ -103,50 +103,84 @@ export function focusStep(block: HTMLElement | null | undefined, scroll = true):
   const target = block.querySelector<HTMLElement>('.btn-run:not(:disabled)') ?? block.querySelector<HTMLElement>('.var-empty');
   if (!target) return false;
   target.focus({ preventScroll: true });
-  if (scroll) block.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (scroll) scrollToMiddle(block);
   return true;
 }
 
-// The scroll in progress. An Enter pressed during it completes it, rather than adding a page to a
-// position the reader has not seen yet. A page scrolls in under SCROLL_MS; a longer way back to a
-// step above can take more, but an Enter then only heads for that same step again.
-const SCROLL_MS = 1000;
-let scrolling: { top: number; until: number } | null = null;
+// The smooth scroll in progress. An Enter pressed during it completes it and does nothing else, even
+// if the target is on screen on the way: what the reader sees is still moving. It is over when the
+// pane arrives or the reader scrolls by hand; SCROLL_MS is for browsers without `scrollend`.
+const SCROLL_MS = 2000;
+let scrolling: { top: number; left: number; until: number; listeners: AbortController } | null = null;
 
 const guidePane = () => document.querySelector<HTMLElement>('.pane-guide');
 
-function scrollPane(pane: HTMLElement, by: number): void {
-  const top = Math.max(0, Math.min(pane.scrollTop + by, pane.scrollHeight - pane.clientHeight));
-  scrolling = { top, until: performance.now() + SCROLL_MS };
-  pane.scrollTo({ top, behavior: 'smooth' });
+/** Drop the scroll in progress, if any: also when another document is shown, where it has no meaning. */
+export function forgetScroll(): void {
+  scrolling?.listeners.abort();
+  scrolling = null;
+}
+
+function scrollPane(pane: HTMLElement, down: number, right = 0): void {
+  const top = Math.max(0, Math.min(pane.scrollTop + down, pane.scrollHeight - pane.clientHeight));
+  const left = Math.max(0, Math.min(pane.scrollLeft + right, pane.scrollWidth - pane.clientWidth));
+  const arrived = () => Math.abs(pane.scrollTop - top) <= 1 && Math.abs(pane.scrollLeft - left) <= 1;
+  forgetScroll();
+  if (!arrived()) {
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    scrolling = { top, left, until: performance.now() + SCROLL_MS, listeners };
+    pane.addEventListener('scrollend', () => arrived() && forgetScroll(), { signal });
+    for (const byHand of ['wheel', 'touchmove', 'pointerdown']) pane.addEventListener(byHand, forgetScroll, { signal, passive: true });
+  }
+  pane.scrollTo({ top, left, behavior: 'smooth' });
+}
+
+/** The edges of an element, measured from the top left of the pane's visible area. */
+function placeIn(pane: HTMLElement, el: HTMLElement) {
+  const origin = pane.getBoundingClientRect();
+  const { top, bottom, left, right } = el.getBoundingClientRect();
+  return { top: top - origin.top, bottom: bottom - origin.top, left: left - origin.left, right: right - origin.left };
 }
 
 /**
- * Step mode, on a key press that would act on `target` (a runnable block, or the link to the next
- * document): if it is out of view, scroll up to one page towards it and return true; the key press
- * is then used up. So Enter reads on until the target is on screen, and never runs a command that
- * is not. False when the target can be acted on.
+ * Step mode, on a key press that would act on `target` (a runnable block, a placeholder in one, or
+ * the link to the next document): if it is out of view, scroll up to one page towards it and return
+ * true; the key press is then used up. So Enter reads on until the target is on screen, and never
+ * runs a command that is not. False when the target can be acted on.
  */
 export function readOn(target: HTMLElement | null | undefined): boolean {
   const pane = guidePane();
   if (!on || !target || !pane) return false;
-  const paneTop = pane.getBoundingClientRect().top;
-  const { top, bottom } = target.getBoundingClientRect();
-  const by = readingScroll(top - paneTop, bottom - paneTop, pane.clientHeight);
-  if (by === null) return false;
-  if (scrolling && performance.now() < scrolling.until && Math.abs(pane.scrollTop - scrolling.top) > 1) {
-    pane.scrollTo({ top: scrolling.top, behavior: 'instant' });
-    scrolling = null;
-  } else {
-    scrollPane(pane, by);
+  if (scrolling && performance.now() < scrolling.until) {
+    const { top, left } = scrolling;
+    forgetScroll();
+    pane.scrollTo({ top, left, behavior: 'instant' });
+    return true;
   }
+  const { top, bottom } = placeIn(pane, target);
+  const down = readingScroll(top, bottom, pane.clientHeight);
+  // Sideways it is the block that counts: a long line has a scrollbar of its own inside it.
+  const block = target.closest<HTMLElement>('.code-block');
+  const across = block ? placeIn(pane, block) : null;
+  const right = across ? sidewaysScroll(across.left, across.right, pane.clientWidth) : 0;
+  if (down === null && right === 0) return false;
+  scrollPane(pane, down ?? 0, right);
   return true;
+}
+
+function scrollToMiddle(block: HTMLElement): void {
+  const pane = guidePane();
+  if (!pane) return;
+  const { top, bottom, left, right } = placeIn(pane, block);
+  const room = pane.clientHeight - (bottom - top);
+  scrollPane(pane, top - Math.max(room / 2, 0), sidewaysScroll(left, right, pane.clientWidth));
 }
 
 /** Bring what follows `block` (its expected output, the text up to the next step) to the top of the pane. */
 function scrollPast(block: HTMLElement): void {
   const pane = guidePane();
-  if (pane) scrollPane(pane, block.getBoundingClientRect().bottom - pane.getBoundingClientRect().top);
+  if (pane) scrollPane(pane, placeIn(pane, block).bottom);
 }
 
 /**
