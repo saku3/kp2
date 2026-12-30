@@ -4,7 +4,7 @@ import { DocsPicker } from './DocsPicker';
 import { useEditor, useEditorShown } from './editor';
 import { EditorToggle } from './EditorToggle';
 import { StepToggle } from './StepToggle';
-import { focusCurrentStep, focusFirstStep, getStepMode, syncStep } from './step';
+import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, syncStep } from './step';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
 import { TerminalPane, type TerminalHandle } from './TerminalPane';
@@ -20,11 +20,13 @@ export function App() {
     if (editorShown) setEditorLoaded(true);
   }, [editorShown]);
 
-  // Start each document at the top (switching via a link or the dropdown).
+  // Start each document at the top (switching via a link or the dropdown, or to a document of the
+  // same name in another folder).
   const guideRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    guideRef.current?.scrollTo({ top: 0 });
-  }, [docName]);
+    forgetScroll();
+    guideRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [docs.source, docName]);
 
   const scope = JSON.stringify([docs.label, docName ?? '']);
   const loaded = !!docName && docName in docs.contents;
