@@ -99,6 +99,9 @@ html, body, #root { height: 100%; margin: 0; }
 .code-actions .btn-reload { min-width: 72px; color: var(--muted); }
 .code-actions .btn-copy-link { min-width: 78px; color: var(--muted); }
 .code-actions .btn-run { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+/* Dry run: Run sends nothing, so it must not look like the real one */
+.code-actions .btn-run.is-dry { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+.dry-run-mark { margin-left: 8px; padding: 1px 6px; border-radius: 4px; color: var(--warn-fg); background: var(--warn-bg); border: 1px solid var(--warn-border); }
 .code-block pre { margin: 0; padding: 12px; overflow-x: auto; }
 /* A long command wraps at the pane's edge so all of it is visible before Run. The wrap is visual only:
    Copy, Insert and Run send the original text. Other blocks (output, tables) keep their columns and scroll. */
@@ -302,6 +305,7 @@ html, body, #root { height: 100%; margin: 0; }
 .header-toggle:disabled { opacity: 0.5; cursor: default; }
 .header-toggle:hover:not(:disabled), .editor-toggle:hover { background: var(--hover); color: var(--fg); }
 .header-toggle.is-on, .editor-toggle.is-on { color: #0969da; border-color: #b6d4fe; background: #eaf2ff; }
+.header-toggle.dry-run-toggle.is-on { color: var(--warn-fg); border-color: var(--warn-border); background: var(--warn-bg); }
 .header-toggle:focus-visible, .editor-toggle:focus-visible { outline: 2px solid #0969da; outline-offset: 1px; }
 
 /* Step mode: the current step has a pale outline, and a strong one while Enter acts on it */

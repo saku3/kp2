@@ -13,7 +13,7 @@ import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
 import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
 import { Tokens } from './Tokens';
-import { advanceStep, focusStep, getStepMode, markStep, readOn, useCurrentStep, useStepMode } from './step';
+import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, readOn, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
 
 interface Props {
@@ -155,7 +155,14 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
     return () => clearTimeout(t);
   }, [outputState]);
   const blockRef = useRef<HTMLDivElement>(null);
+  const dryRun = useDryRun();
+  const dryRunDone = useDryRunDone(varsScope, stepId);
   const runCommand = () => {
+    if (isDryRun()) {
+      if (stepId !== undefined) markDryRunDone(varsScope, stepId);
+      if (blockRef.current) advanceStep(blockRef.current);
+      return;
+    }
     const run = onRun(command);
     if (!run) return; // nothing ran, so stay on this block
     setRunId(run.id);
@@ -196,7 +203,10 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
       onClick={pickStep}
     >
       <div className="code-block-bar">
-        <span className="code-lang">{lang || 'text'}</span>
+        <span className="code-lang">
+          {lang || 'text'}
+          {dryRunDone && <span className="dry-run-mark">dry run, not executed</span>}
+        </span>
         <span className="code-actions">
           <button className="btn-copy" title="Copy to clipboard" onClick={copy} aria-live="polite">
             {copied ? 'Copied' : 'Copy'}
@@ -205,15 +215,15 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
             <>
               <button
                 className="btn-insert"
-                title={blocked ? blockedTitle : 'Type into terminal (no Enter)'}
-                disabled={blocked}
+                title={dryRun ? 'Dry run: nothing is sent to the terminal' : blocked ? blockedTitle : 'Type into terminal (no Enter)'}
+                disabled={blocked || dryRun}
                 onClick={() => onInsert(command)}
               >
                 Insert
               </button>
               <button
-                className="btn-run"
-                title={blocked ? blockedTitle : 'Type into terminal and press Enter'}
+                className={`btn-run${dryRun ? ' is-dry' : ''}`}
+                title={blocked ? blockedTitle : dryRun ? 'Dry run: go on without sending the command' : 'Type into terminal and press Enter'}
                 disabled={blocked}
                 // From the keyboard (detail 0), step mode first scrolls to a block that is out of view.
                 onClick={(e) => {
@@ -229,7 +239,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
                   if (e.key === 'Enter' && e.repeat) e.preventDefault();
                 }}
               >
-                Run
+                {dryRun ? 'Dry run' : 'Run'}
               </button>
               {runId !== null && (
                 <button
@@ -246,7 +256,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
         </span>
       </div>
       <pre
-        title={runnable ? (blocked ? blockedTitle : 'Double-click to run') : undefined}
+        title={runnable ? (blocked ? blockedTitle : dryRun ? 'Double-click to dry run' : 'Double-click to run') : undefined}
         onDoubleClick={
           runnable && !blocked
             ? () => {
