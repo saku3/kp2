@@ -13,7 +13,7 @@ import remarkAlert from './remark-alert';
 import remarkBr from './remark-br';
 import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
 import { Tokens } from './Tokens';
-import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
+import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, readOn, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
 import { missingVars, setVar, splitPlaceholders, substitute, useVars, type Segment } from './vars';
 
 interface Props {
@@ -179,7 +179,7 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
     if (!stepMode || !runnable || e.detail > 1) return;
     if ((e.target as Element).closest('button, input, .var')) return;
     if (window.getSelection()?.isCollapsed === false) return;
-    focusStep(e.currentTarget, null);
+    focusStep(e.currentTarget, false);
   };
   const copyOutput = () => {
     if (runId === null) return;
@@ -225,7 +225,11 @@ function CodeBlock({ lang, code, stepId }: { lang: string; code: string; stepId?
                 className={`btn-run${dryRun ? ' is-dry' : ''}`}
                 title={blocked ? blockedTitle : dryRun ? 'Dry run: go on without sending the command' : 'Type into terminal and press Enter'}
                 disabled={blocked}
-                onClick={runCommand}
+                // From the keyboard (detail 0), step mode first scrolls to a block that is out of view.
+                onClick={(e) => {
+                  if (e.detail === 0 && readOn(blockRef.current)) return;
+                  runCommand();
+                }}
                 // Step mode: tabbing to a Run makes its block the current step, as Enter runs it.
                 onFocus={() => {
                   if (stepMode && blockRef.current) markStep(blockRef.current);
@@ -297,6 +301,9 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
+            // As for Run: step mode first scrolls to it if it is out of view. The rest of a long
+            // block need not be on screen to fill in a value.
+            if (e.repeat || readOn(e.currentTarget)) return;
             setDraft(value);
           }
         }}
@@ -312,7 +319,8 @@ function Placeholder({ name, value, scope }: { name: string; value: string; scop
     setDraft(null);
     // Step mode: after Enter, go on to the block's next empty placeholder, or to Run once all are
     // filled (after the re-render that enables it). Leaving the field by clicking elsewhere does not.
-    if (byEnter && getStepMode()) setTimeout(() => focusStep(block), 0);
+    // Without scrolling: Enter reads on to what is out of view.
+    if (byEnter && getStepMode()) setTimeout(() => focusStep(block, false), 0);
   };
   return (
     <input
@@ -430,6 +438,8 @@ function GuideLink({ href = '', children, node: _node, ...rest }: ComponentProps
         data-doc-link={target !== docName ? '' : undefined}
         onClick={(e) => {
           e.preventDefault();
+          // As for Run: step mode first scrolls to a link that is out of view.
+          if (e.detail === 0 && readOn(e.currentTarget)) return;
           onNavigate(target);
         }}
         // As for Run: a held Enter must not repeat, here into the next document.

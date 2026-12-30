@@ -8,7 +8,8 @@ const StepIcon = () => (
 
 /**
  * Header switch for step mode: after a Run, focus moves to the next Run so Enter runs the next
- * block. While it is on, Resume goes back to the current step after focus went elsewhere.
+ * block, scrolling on to it first while it is out of view. While it is on, Resume goes back to the
+ * current step after focus went elsewhere, or straight to it past the text in between.
  */
 export function StepToggle({ scope }: { scope: string }) {
   const on = useStepMode();
@@ -24,7 +25,7 @@ export function StepToggle({ scope }: { scope: string }) {
           if (!on && !focusCurrentStep()) focusFirstVisibleStep();
         }}
         aria-pressed={on}
-        title={on ? 'Turn off step mode' : 'Step mode: after Run, focus moves to the next Run, so Enter runs the next block. Click a block to start from it.'}
+        title={on ? 'Turn off step mode' : 'Step mode: after Run, focus moves to the next Run, so Enter runs the next block, or scrolls on while it is out of view. Click a block to start from it.'}
       >
         <StepIcon />
         <span>Step</span>
