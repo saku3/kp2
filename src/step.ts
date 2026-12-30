@@ -113,6 +113,9 @@ export function focusStep(block: HTMLElement | null | undefined, scroll = true):
 const SCROLL_MS = 2000;
 let scrolling: { top: number; left: number; until: number; listeners: AbortController } | null = null;
 
+const isAt = (pane: HTMLElement, { top, left }: { top: number; left: number }) =>
+  Math.abs(pane.scrollTop - top) <= 1 && Math.abs(pane.scrollLeft - left) <= 1;
+
 const guidePane = () => document.querySelector<HTMLElement>('.pane-guide');
 
 /** Drop the scroll in progress, if any: also when another document is shown, where it has no meaning. */
@@ -124,7 +127,7 @@ export function forgetScroll(): void {
 function scrollPane(pane: HTMLElement, down: number, right = 0): void {
   const top = Math.max(0, Math.min(pane.scrollTop + down, pane.scrollHeight - pane.clientHeight));
   const left = Math.max(0, Math.min(pane.scrollLeft + right, pane.scrollWidth - pane.clientWidth));
-  const arrived = () => Math.abs(pane.scrollTop - top) <= 1 && Math.abs(pane.scrollLeft - left) <= 1;
+  const arrived = () => isAt(pane, { top, left });
   forgetScroll();
   if (!arrived()) {
     const listeners = new AbortController();
@@ -152,7 +155,7 @@ function placeIn(pane: HTMLElement, el: HTMLElement) {
 export function readOn(target: HTMLElement | null | undefined): boolean {
   const pane = guidePane();
   if (!on || !target || !pane) return false;
-  if (scrolling && performance.now() < scrolling.until) {
+  if (scrolling && performance.now() < scrolling.until && !isAt(pane, scrolling)) {
     const { top, left } = scrolling;
     forgetScroll();
     pane.scrollTo({ top, left, behavior: 'instant' });
@@ -160,10 +163,10 @@ export function readOn(target: HTMLElement | null | undefined): boolean {
   }
   const { top, bottom } = placeIn(pane, target);
   const down = readingScroll(top, bottom, pane.clientHeight);
-  // Sideways it is the block that counts: a long line has a scrollbar of its own inside it.
-  const block = target.closest<HTMLElement>('.code-block');
-  const across = block ? placeIn(pane, block) : null;
-  const right = across ? sidewaysScroll(across.left, across.right, pane.clientWidth) : 0;
+  // Sideways, what is in a code block or a table counts as being where that is: they have a scrollbar
+  // of their own, so scrolling the pane may never bring the target itself into view.
+  const across = placeIn(pane, target.closest<HTMLElement>('.code-block, table') ?? target);
+  const right = sidewaysScroll(across.left, across.right, pane.clientWidth);
   if (down === null && right === 0) return false;
   scrollPane(pane, down ?? 0, right);
   return true;

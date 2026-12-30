@@ -20,12 +20,13 @@ export function App() {
     if (editorShown) setEditorLoaded(true);
   }, [editorShown]);
 
-  // Start each document at the top (switching via a link or the dropdown).
+  // Start each document at the top (switching via a link or the dropdown, or to a document of the
+  // same name in another folder).
   const guideRef = useRef<HTMLElement>(null);
   useEffect(() => {
     forgetScroll();
-    guideRef.current?.scrollTo({ top: 0 });
-  }, [docName]);
+    guideRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [docs.source, docName]);
 
   const scope = JSON.stringify([docs.label, docName ?? '']);
   const loaded = !!docName && docName in docs.contents;

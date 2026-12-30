@@ -33,12 +33,15 @@ class Pane extends EventTarget {
 
 let pane: Pane;
 
-/** An element at `top`..`bottom` of the content, by default a code block as wide as the pane. */
-function element(top: number, bottom: number, block?: HTMLElement): HTMLElement {
+/**
+ * An element at `top`..`bottom` of the content, about as wide as the pane. `box` is the code block or
+ * table around it: by default it is a code block itself, and null means there is none.
+ */
+function element(top: number, bottom: number, box?: HTMLElement | null): HTMLElement {
   const el = {
     dataset: { stepId: 'id' },
     querySelector: () => ({ focus: () => {} }),
-    closest: (selector: string) => (selector === '.guide' ? { dataset: { stepScope: 'doc' } } : (block ?? el)),
+    closest: (selector: string) => (selector === '.guide' ? { dataset: { stepScope: 'doc' } } : (box === undefined ? el : box)),
     getBoundingClientRect: () => ({
       top: top - pane.scrollTop,
       bottom: bottom - pane.scrollTop,
@@ -85,6 +88,29 @@ describe('readOn', () => {
     expect(readOn(block)).toBe(true);
     pane.arrive();
     expect(pane.scrollLeft).toBeLessThanOrEqual(24);
+    expect(readOn(block)).toBe(false);
+  });
+
+  it('does not follow a link that is scrolled out sideways', () => {
+    const link = element(100, 120, null);
+    pane.moveTo(0, 790);
+    expect(readOn(link)).toBe(true);
+    pane.arrive();
+    expect(readOn(link)).toBe(false);
+  });
+
+  it('acts on a link in a table that is on screen, wherever the table is scrolled to', () => {
+    const table = element(50, 300);
+    const link = element(100, 120, table);
+    const { top, bottom } = link.getBoundingClientRect();
+    link.getBoundingClientRect = () => ({ top, bottom, left: 1500, right: 1600 }) as DOMRect;
+    expect(readOn(link)).toBe(false);
+  });
+
+  it('acts on a block once the scroll arrived, without waiting for `scrollend`', () => {
+    const block = element(700, 800);
+    readOn(block);
+    if (pane.smooth) pane.moveTo(pane.smooth.top); // a browser that does not report it
     expect(readOn(block)).toBe(false);
   });
 
