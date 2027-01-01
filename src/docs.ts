@@ -50,7 +50,8 @@ interface Store {
   listeners: Set<() => void>;
   fileHandles: Map<string, FileSystemFileHandle>;
   lastModified: Map<string, number>;
-  inflight: Set<string>;
+  /** Documents being read; `again` if one changed meanwhile. Emptied when a folder is opened. */
+  inflight: Map<string, { again: boolean }>;
   /** How many times a document was read; gives the next revision. */
   loads: number;
   pollTimer: number | null;
@@ -85,7 +86,7 @@ const store: Store = import.meta.hot?.data.store ?? {
   listeners: new Set(),
   fileHandles: new Map(),
   lastModified: new Map(),
-  inflight: new Set(),
+  inflight: new Map(),
   loads: 0,
   pollTimer: null,
   initialized: false,
@@ -95,6 +96,7 @@ const store: Store = import.meta.hot?.data.store ?? {
 store.state = { ...initialState, ...store.state };
 store.pendingDoc ??= null;
 store.loads ??= 0;
+if (!(store.inflight instanceof Map)) store.inflight = new Map();
 if (import.meta.hot) import.meta.hot.data.store = store;
 
 function setState(patch: Partial<DocsState>): void {
@@ -179,7 +181,6 @@ function pushRecentDir(dir: string): void {
 function resetDocs(): void {
   store.fileHandles.clear();
   store.lastModified.clear();
-  store.inflight.clear();
   if (store.pollTimer !== null) {
     clearInterval(store.pollTimer);
     store.pollTimer = null;
@@ -197,6 +198,7 @@ export async function openServerDir(dir: string, doc?: string): Promise<void> {
     if (!res.ok) throw new Error(body.error ?? res.statusText);
     const source: DocsSource = { kind: 'server', dir: body.dir };
     if (body.dir !== store.state.label) forgetAllRuns();
+    store.inflight.clear();
     setState({ source, label: body.dir, contents: {}, loading: false, host: body.host ?? '' });
     setNames(body.names);
     pushRecentDir(body.dir);
@@ -238,6 +240,7 @@ async function openHandle(handle: FileSystemDirectoryHandle): Promise<void> {
     // Only the folder's name is known, so this may be another folder with the same label.
     forgetFolderSteps(handle.name);
     forgetAllRuns();
+    store.inflight.clear();
     setState({ source: { kind: 'fs', handle }, label: handle.name, contents: {}, loading: false });
     setNames(names);
     await idbSet('dirHandle', handle);
@@ -285,37 +288,53 @@ async function pollHandle(handle: FileSystemDirectoryHandle): Promise<void> {
 // ---------------------------------------------------------------------------------------
 // Loading documents
 
+/** Read a document that is not loaded yet, or read it again with `force`, as after it changed. */
 export async function loadDoc(name: string, force = false): Promise<void> {
-  const s = store.state;
-  if (!s.source || store.inflight.has(name)) return;
-  if (!force && name in s.contents) return;
-  store.inflight.add(name);
-  try {
-    let text: string;
-    if (s.source.kind === 'server') {
-      const res = await fetch(`/api/doc?dir=${encodeURIComponent(s.source.dir)}&name=${encodeURIComponent(name)}`);
-      if (!res.ok) throw new Error((await res.json()).error ?? res.statusText);
-      text = await res.text();
-    } else {
-      const fh = store.fileHandles.get(name);
-      if (!fh) throw new Error(`No handle for ${name}`);
-      const file = await fh.getFile();
-      store.lastModified.set(name, file.lastModified);
-      text = await file.text();
-    }
-    if (store.state.source === s.source) {
+  const source = store.state.source;
+  if (!source) return;
+  const running = store.inflight.get(name);
+  if (running) {
+    // What it is reading may be from before the change, so it has to read once more.
+    if (force) running.again = true;
+    return;
+  }
+  if (!force && name in store.state.contents) return;
+  const load = { again: false };
+  store.inflight.set(name, load);
+  // No longer once a folder was opened since, also if that has a document of this name.
+  const isCurrent = () => store.inflight.get(name) === load;
+  do {
+    load.again = false;
+    try {
+      const { text, lastModified } = await readDoc(source, name);
+      if (!isCurrent()) return;
+      if (lastModified !== undefined) store.lastModified.set(name, lastModified);
       const scope = docScope(store.state.label, name);
       if (hasRuns(scope)) syncRuns(scope, stepIds(text));
+      // Text known to be old is not shown: its commands could be run.
+      if (load.again) continue;
       setState({
         contents: { ...store.state.contents, [name]: text },
         revisions: { ...store.state.revisions, [name]: ++store.loads },
       });
+    } catch (err) {
+      if (!isCurrent()) return;
+      if (!load.again) setState({ error: `Cannot load ${name}: ${(err as Error).message}` });
     }
-  } catch (err) {
-    setState({ error: `Cannot load ${name}: ${(err as Error).message}` });
-  } finally {
-    store.inflight.delete(name);
+  } while (load.again);
+  store.inflight.delete(name);
+}
+
+async function readDoc(source: DocsSource, name: string): Promise<{ text: string; lastModified?: number }> {
+  if (source.kind === 'server') {
+    const res = await fetch(`/api/doc?dir=${encodeURIComponent(source.dir)}&name=${encodeURIComponent(name)}`);
+    if (!res.ok) throw new Error((await res.json()).error ?? res.statusText);
+    return { text: await res.text() };
   }
+  const fh = store.fileHandles.get(name);
+  if (!fh) throw new Error(`No handle for ${name}`);
+  const file = await fh.getFile();
+  return { text: await file.text(), lastModified: file.lastModified };
 }
 
 /**
@@ -348,6 +367,7 @@ function onDocsChanged(data: { dir: string; name: string; event: string }): void
   const s = store.state;
   if (s.source?.kind !== 'server' || s.source.dir !== data.dir) return;
   void refreshServerList(data.dir);
+  if (store.inflight.has(data.name)) void loadDoc(data.name, true); // reads it once more
   if (data.event === 'unlink') {
     if (!(data.name in s.contents)) return;
     const contents = { ...s.contents };
