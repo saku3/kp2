@@ -8,10 +8,9 @@ import { fenceLanguage, highlightWithPlaceholders, sliceTokens, type Token } fro
 import { embedRange } from './local-code';
 import { LocalSnippet } from './LocalSnippet';
 import { MermaidBlock } from './Mermaid';
-import remarkGfm from 'remark-gfm';
-import remarkAlert from './remark-alert';
-import remarkBr from './remark-br';
-import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
+import { rehypePlugins, remarkPlugins } from './markdown';
+import { codeLanguage, isRunnable } from './rehype-step';
+import { awaitRun, setAwaitedRun, setLatestRun, useLatestRun } from './runs';
 import type { SendRequest } from './sender';
 import { Tokens } from './Tokens';
 import { MAIN } from './term-target';
@@ -106,7 +105,7 @@ interface CodeBlockProps {
 }
 
 function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProps) {
-  const { onSend, runOutput, varsScope } = useContext(GuideContext);
+  const { onSend, varsScope } = useContext(GuideContext);
   const runnable = isRunnable(lang);
   const values = useVars(varsScope);
   // Literal runs as highlighted tokens, and placeholders. The colours come from the text as written,
@@ -159,14 +158,7 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
   const copy = () => {
     void navigator.clipboard.writeText(command).then(() => setCopied(true));
   };
-  // The latest Run of this block, for "Copy output". Lost when the document is switched.
-  const [runId, setRunId] = useState<number | null>(null);
-  const [outputState, setOutputState] = useState<'idle' | 'copied' | 'gone' | 'failed'>('idle');
-  useEffect(() => {
-    if (outputState === 'idle') return;
-    const t = setTimeout(() => setOutputState('idle'), 1500);
-    return () => clearTimeout(t);
-  }, [outputState]);
+  const runId = useLatestRun(varsScope, stepId);
   const blockRef = useRef<HTMLDivElement>(null);
   const dryRunDone = useDryRunDone(varsScope, stepId);
   // While a terminal opens for one block, no block can be run (see sender.ts). The buttons are not
@@ -186,20 +178,25 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
       return;
     }
     const advance = blockRef.current && planAdvance(blockRef.current);
+    let sent = false;
+    let waits = false;
     // Stay on this block until the command is sent, or if it never is.
-    onSend({
+    const taken = onSend({
       term,
       text: `${command}\n`,
       run: true,
       by: blockId,
       onSent: ({ id, focusKept }) => {
-        setRunId(id);
-        setOutputState('idle');
+        sent = true;
+        if (waits) setAwaitedRun(id);
+        else if (stepId !== undefined) setLatestRun(varsScope, stepId, id);
         // Run puts focus in the terminal; step mode moves it on to the next block's Run instead.
         // After the last block it moves to the link to the next document, or stays in the terminal.
         advance?.(focusKept);
       },
     });
+    waits = taken && !sent;
+    if (waits && stepId !== undefined) awaitRun(varsScope, stepId);
   };
   const stepMode = useStepMode();
   const isCurrent = useCurrentStep(varsScope) === stepId && stepMode && runnable;
@@ -211,19 +208,6 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
     if (window.getSelection()?.isCollapsed === false) return;
     focusStep(e.currentTarget, false);
   };
-  const copyOutput = () => {
-    if (runId === null) return;
-    const text = runOutput(runId);
-    if (text === null) {
-      setOutputState('gone');
-      return;
-    }
-    navigator.clipboard.writeText(text).then(
-      () => setOutputState('copied'),
-      () => setOutputState('failed'),
-    );
-  };
-  const outputLabel = { idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[outputState];
   return (
     <div
       className={`code-block${runnable ? ' runnable' : ''}${diffLines ? ' diff-block' : ''}`}
@@ -275,16 +259,7 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
               >
                 {opening === blockId ? 'Opening…' : dryRun ? 'Dry run' : 'Run'}
               </button>
-              {runId !== null && (
-                <button
-                  className="btn-copy-output"
-                  title="Copy the terminal text of this block's last Run, from its prompt up to the next Run"
-                  onClick={copyOutput}
-                  aria-live="polite"
-                >
-                  {outputLabel}
-                </button>
-              )}
+              {runId !== null && <CopyOutput key={runId} runId={runId} />}
             </>
           )}
         </span>
@@ -312,6 +287,38 @@ function CodeBlock({ lang, code, stepId, term = MAIN, termError }: CodeBlockProp
         </code>
       </pre>
     </div>
+  );
+}
+
+/** Copies the terminal text of one Run. Rendered with the Run's id as key, so its label is about that Run. */
+function CopyOutput({ runId }: { runId: number }) {
+  const { runOutput } = useContext(GuideContext);
+  const [state, setState] = useState<'idle' | 'copied' | 'gone' | 'failed'>('idle');
+  useEffect(() => {
+    if (state === 'idle') return;
+    const t = setTimeout(() => setState('idle'), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  const copy = () => {
+    const text = runOutput(runId);
+    if (text === null) {
+      setState('gone');
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => setState('copied'),
+      () => setState('failed'),
+    );
+  };
+  return (
+    <button
+      className="btn-copy-output"
+      title="Copy the terminal text of this block's last Run, from its prompt up to the next Run"
+      onClick={copy}
+      aria-live="polite"
+    >
+      {{ idle: 'Copy output', copied: 'Copied', gone: 'No longer in terminal', failed: 'Copy failed' }[state]}
+    </button>
   );
 }
 
@@ -393,7 +400,7 @@ function GuidePre({ children, ...rest }: ComponentProps<'pre'> & ExtraProps & { 
   if (!parsed) return <pre>{children}</pre>;
   if (parsed.lang === 'mermaid') return <MermaidBlock code={parsed.code.replace(/\n$/, '')} />;
   const term = rest['data-term'];
-  // Another block when it has other code or another terminal: the last Run was not of this one.
+  // Another block when it has other code or another terminal: "Copied" and "Opening…" were not of this one.
   const key = JSON.stringify([varsScope, term, parsed.lang, parsed.code]);
   return <CodeBlock key={key} {...parsed} stepId={rest['data-step-id']} term={term} termError={rest['data-term-error']} />;
 }
@@ -536,9 +543,6 @@ const components: Components = { a: GuideLink, p: GuideParagraph, pre: GuidePre,
 
 // Keep our own "vscode:" links; everything else gets react-markdown's default sanitizing.
 const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : defaultUrlTransform(url));
-
-const remarkPlugins = [remarkGfm, remarkBr, remarkAlert];
-const rehypePlugins = [rehypeStep];
 
 export function Guide({ markdown, revision, docName, names, varsScope, onNavigate, resolveAsset, onSend, runOutput }: Props) {
   const stepMode = useStepMode();
