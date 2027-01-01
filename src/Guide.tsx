@@ -8,10 +8,8 @@ import { fenceLanguage, highlightWithPlaceholders, sliceTokens, type Token } fro
 import { embedRange } from './local-code';
 import { LocalSnippet } from './LocalSnippet';
 import { MermaidBlock } from './Mermaid';
-import remarkGfm from 'remark-gfm';
-import remarkAlert from './remark-alert';
-import remarkBr from './remark-br';
-import rehypeStep, { codeLanguage, isRunnable } from './rehype-step';
+import { rehypePlugins, remarkPlugins } from './markdown';
+import { codeLanguage, isRunnable } from './rehype-step';
 import { setLatestRun, useLatestRun } from './runs';
 import { Tokens } from './Tokens';
 import { advanceStep, focusStep, getStepMode, isDryRun, markDryRunDone, markStep, readOn, useCurrentStep, useDryRun, useDryRunDone, useStepMode } from './step';
@@ -501,9 +499,6 @@ const components: Components = { a: GuideLink, p: GuideParagraph, pre: GuidePre,
 
 // Keep our own "vscode:" links; everything else gets react-markdown's default sanitizing.
 const urlTransform = (url: string) => (url.startsWith('vscode:') ? url : defaultUrlTransform(url));
-
-const remarkPlugins = [remarkGfm, remarkBr, remarkAlert];
-const rehypePlugins = [rehypeStep];
 
 export function Guide({ markdown, revision, docName, names, varsScope, onNavigate, resolveAsset, onInsert, onRun, runOutput }: Props) {
   const stepMode = useStepMode();

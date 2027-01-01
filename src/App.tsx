@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { assetUrl, getDocsState, selectDoc, subscribeDocs } from './docs';
+import { assetUrl, docScope, getDocsState, selectDoc, subscribeDocs } from './docs';
 import { DocsPicker } from './DocsPicker';
 import { useEditor, useEditorShown } from './editor';
 import { EditorToggle } from './EditorToggle';
 import { StepToggle } from './StepToggle';
-import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, shownBlockIds, syncStep } from './step';
-import { syncRuns } from './runs';
+import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, syncStep } from './step';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
 import { TerminalPane, type TerminalHandle } from './TerminalPane';
@@ -29,13 +28,11 @@ export function App() {
     guideRef.current?.scrollTo({ top: 0, left: 0 });
   }, [docs.source, docName]);
 
-  const scope = JSON.stringify([docs.label, docName ?? '']);
+  const scope = docScope(docs.label, docName ?? '');
   const loaded = !!docName && docName in docs.contents;
   const contents = loaded ? docs.contents[docName] : null;
   useEffect(() => {
-    if (contents === null) return;
-    syncStep(scope);
-    syncRuns(scope, shownBlockIds());
+    if (contents !== null) syncStep(scope);
   }, [scope, contents]);
 
   // Step mode stays on across documents: once a newly opened document has rendered, put focus on

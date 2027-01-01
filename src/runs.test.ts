@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { forgetFolderRuns, forgetMissingRuns, getLatestRun, setLatestRun, syncRuns } from './runs';
+import { forgetAllRuns, forgetMissingRuns, getLatestRun, setLatestRun, syncRuns } from './runs';
 
 const A = JSON.stringify(['notes', 'a.md']);
 const B = JSON.stringify(['other', 'b.md']);
 
-beforeEach(() => {
-  forgetFolderRuns('notes');
-  forgetFolderRuns('other');
-});
+beforeEach(forgetAllRuns);
 
 describe('latest Run of a block', () => {
   it('belongs to that block of that document only', () => {
@@ -48,13 +45,5 @@ describe('latest Run of a block', () => {
     expect(getLatestRun(A, 'a1')).toBeNull();
     expect(getLatestRun(A2, 'a1')).toBe(2);
     expect(getLatestRun(B, 'b1')).toBe(3); // another folder
-  });
-
-  it('is forgotten with its folder', () => {
-    setLatestRun(A, 'a1', 1);
-    setLatestRun(B, 'b1', 2);
-    forgetFolderRuns('notes');
-    expect(getLatestRun(A, 'a1')).toBeNull();
-    expect(getLatestRun(B, 'b1')).toBe(2);
   });
 });

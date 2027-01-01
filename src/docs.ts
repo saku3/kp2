@@ -9,7 +9,8 @@
 // The store lives in import.meta.hot.data so a re-evaluation of this module keeps the same
 // store the app subscribed to, and editing docs never re-mounts the terminal.
 
-import { forgetFolderRuns, forgetMissingRuns } from './runs';
+import { stepIds } from './markdown';
+import { forgetAllRuns, forgetMissingRuns, hasRuns, syncRuns } from './runs';
 import { forgetFolderSteps } from './step';
 
 export type DocsSource = { kind: 'server'; dir: string } | { kind: 'fs'; handle: FileSystemDirectoryHandle };
@@ -110,6 +111,11 @@ export function subscribeDocs(listener: () => void): () => void {
   return () => store.listeners.delete(listener);
 }
 
+/** What the state kept for a document (steps, Runs, values of placeholders) is stored under. */
+export function docScope(label: string, name: string): string {
+  return JSON.stringify([label, name]);
+}
+
 export function canPickDirectory(): boolean {
   return typeof window.showDirectoryPicker === 'function';
 }
@@ -190,6 +196,7 @@ export async function openServerDir(dir: string, doc?: string): Promise<void> {
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? res.statusText);
     const source: DocsSource = { kind: 'server', dir: body.dir };
+    if (body.dir !== store.state.label) forgetAllRuns();
     setState({ source, label: body.dir, contents: {}, loading: false, host: body.host ?? '' });
     setNames(body.names);
     pushRecentDir(body.dir);
@@ -230,7 +237,7 @@ async function openHandle(handle: FileSystemDirectoryHandle): Promise<void> {
     const names = await scanHandle(handle);
     // Only the folder's name is known, so this may be another folder with the same label.
     forgetFolderSteps(handle.name);
-    forgetFolderRuns(handle.name);
+    forgetAllRuns();
     setState({ source: { kind: 'fs', handle }, label: handle.name, contents: {}, loading: false });
     setNames(names);
     await idbSet('dirHandle', handle);
@@ -297,6 +304,8 @@ export async function loadDoc(name: string, force = false): Promise<void> {
       text = await file.text();
     }
     if (store.state.source === s.source) {
+      const scope = docScope(store.state.label, name);
+      if (hasRuns(scope)) syncRuns(scope, stepIds(text));
       setState({
         contents: { ...store.state.contents, [name]: text },
         revisions: { ...store.state.revisions, [name]: ++store.loads },
@@ -339,14 +348,14 @@ function onDocsChanged(data: { dir: string; name: string; event: string }): void
   const s = store.state;
   if (s.source?.kind !== 'server' || s.source.dir !== data.dir) return;
   void refreshServerList(data.dir);
-  if (data.name in s.contents) {
-    if (data.event === 'unlink') {
-      const contents = { ...s.contents };
-      delete contents[data.name];
-      setState({ contents });
-    } else {
-      void loadDoc(data.name, true);
-    }
+  if (data.event === 'unlink') {
+    if (!(data.name in s.contents)) return;
+    const contents = { ...s.contents };
+    delete contents[data.name];
+    setState({ contents });
+  } else if (data.name in s.contents || hasRuns(docScope(s.label, data.name))) {
+    // With Runs also when it is not loaded, as after an "unlink": blocks may be gone from it.
+    void loadDoc(data.name, true);
   }
 }
 

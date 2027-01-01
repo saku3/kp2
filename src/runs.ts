@@ -15,6 +15,11 @@ export function setLatestRun(scope: string, blockId: string, runId: number | nul
   listeners.forEach((l) => l());
 }
 
+/** Whether any block of the document has a Run to copy. */
+export function hasRuns(scope: string): boolean {
+  return (latest.get(scope)?.size ?? 0) > 0;
+}
+
 export function getLatestRun(scope: string, blockId: string | undefined): number | null {
   return blockId === undefined ? null : (latest.get(scope)?.get(blockId) ?? null);
 }
@@ -31,7 +36,7 @@ export function useLatestRun(scope: string, blockId: string | undefined): number
 
 /**
  * After a document was read: forget the Runs of blocks that are not in it, given the ids of those that
- * are. An id can come back, as when a copy of the block is added and removed again, and the block may
+ * are. For every document with Runs, shown or not. An id can come back, as when a copy of the block is added and removed again, and the block may
  * have been run under its other id since.
  */
 export function syncRuns(scope: string, blockIds: Set<string>): void {
@@ -52,10 +57,8 @@ export function forgetMissingRuns(label: string, names: string[]): void {
   listeners.forEach((l) => l());
 }
 
-/** Forget the Runs of the folder with this label (the first part of a scope, see App). */
-export function forgetFolderRuns(label: string): void {
-  for (const scope of [...latest.keys()]) {
-    if ((JSON.parse(scope) as string[])[0] === label) latest.delete(scope);
-  }
+/** Forget every Run: changes to the documents of a folder are not followed while another is open. */
+export function forgetAllRuns(): void {
+  latest.clear();
   listeners.forEach((l) => l());
 }
