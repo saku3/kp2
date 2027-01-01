@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { assetUrl, getDocsState, selectDoc, subscribeDocs } from './docs';
+import { assetUrl, docScope, getDocsState, selectDoc, subscribeDocs } from './docs';
 import { DocsPicker } from './DocsPicker';
 import { useEditor, useEditorShown } from './editor';
 import { EditorToggle } from './EditorToggle';
@@ -28,7 +28,7 @@ export function App() {
     guideRef.current?.scrollTo({ top: 0, left: 0 });
   }, [docs.source, docName]);
 
-  const scope = JSON.stringify([docs.label, docName ?? '']);
+  const scope = docScope(docs.label, docName ?? '');
   const loaded = !!docName && docName in docs.contents;
   const contents = loaded ? docs.contents[docName] : null;
   useEffect(() => {
