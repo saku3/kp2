@@ -148,6 +148,11 @@ const allBlocks = () => Array.from(document.querySelectorAll<HTMLElement>('.guid
 const scopeOf = (block: Element) => block.closest<HTMLElement>('.guide')?.dataset.stepScope ?? '';
 const idOf = (block: HTMLElement) => block.dataset.stepId ?? null;
 
+/** Ids of the runnable blocks of the document shown. */
+export function shownBlockIds(): Set<string> {
+  return new Set(allBlocks().flatMap((b) => idOf(b) ?? []));
+}
+
 function currentBlock(): HTMLElement | undefined {
   return allBlocks().find((b) => idOf(b) !== null && idOf(b) === current.get(scopeOf(b)));
 }

@@ -4,7 +4,8 @@ import { DocsPicker } from './DocsPicker';
 import { useEditor, useEditorShown } from './editor';
 import { EditorToggle } from './EditorToggle';
 import { StepToggle } from './StepToggle';
-import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, syncStep } from './step';
+import { focusCurrentStep, focusFirstStep, forgetScroll, getStepMode, shownBlockIds, syncStep } from './step';
+import { syncRuns } from './runs';
 import { SplitPane } from './SplitPane';
 import { Guide } from './Guide';
 import { TerminalPane, type TerminalHandle } from './TerminalPane';
@@ -32,7 +33,9 @@ export function App() {
   const loaded = !!docName && docName in docs.contents;
   const contents = loaded ? docs.contents[docName] : null;
   useEffect(() => {
-    if (contents !== null) syncStep(scope);
+    if (contents === null) return;
+    syncStep(scope);
+    syncRuns(scope, shownBlockIds());
   }, [scope, contents]);
 
   // Step mode stays on across documents: once a newly opened document has rendered, put focus on

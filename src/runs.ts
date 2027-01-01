@@ -29,6 +29,29 @@ export function useLatestRun(scope: string, blockId: string | undefined): number
   );
 }
 
+/**
+ * After a document was read: forget the Runs of blocks that are not in it, given the ids of those that
+ * are. An id can come back, as when a copy of the block is added and removed again, and the block may
+ * have been run under its other id since.
+ */
+export function syncRuns(scope: string, blockIds: Set<string>): void {
+  const runs = latest.get(scope);
+  if (!runs) return;
+  for (const id of [...runs.keys()]) {
+    if (!blockIds.has(id)) runs.delete(id);
+  }
+  listeners.forEach((l) => l());
+}
+
+/** Forget the Runs of documents no longer in the folder: a new file may get the same name. */
+export function forgetMissingRuns(label: string, names: string[]): void {
+  for (const scope of [...latest.keys()]) {
+    const [folder, name] = JSON.parse(scope) as string[];
+    if (folder === label && !names.includes(name)) latest.delete(scope);
+  }
+  listeners.forEach((l) => l());
+}
+
 /** Forget the Runs of the folder with this label (the first part of a scope, see App). */
 export function forgetFolderRuns(label: string): void {
   for (const scope of [...latest.keys()]) {

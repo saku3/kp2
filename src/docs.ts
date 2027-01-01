@@ -9,7 +9,7 @@
 // The store lives in import.meta.hot.data so a re-evaluation of this module keeps the same
 // store the app subscribed to, and editing docs never re-mounts the terminal.
 
-import { forgetFolderRuns } from './runs';
+import { forgetFolderRuns, forgetMissingRuns } from './runs';
 import { forgetFolderSteps } from './step';
 
 export type DocsSource = { kind: 'server'; dir: string } | { kind: 'fs'; handle: FileSystemDirectoryHandle };
@@ -123,6 +123,8 @@ function setNames(names: string[]): void {
   const s = store.state;
   const wanted = store.pendingDoc ?? s.docName;
   store.pendingDoc = null;
+  // By the list and not by "unlink" events: some tools save a file by removing and creating it.
+  forgetMissingRuns(s.label, names);
   const docName = wanted && names.includes(wanted) ? wanted : defaultDocName(names);
   setState({ names, docName });
   syncDocUrl(docName);
