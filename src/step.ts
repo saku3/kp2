@@ -294,8 +294,11 @@ export function advanceStep(block: HTMLElement, move = true): void {
 /**
  * advanceStep for a command that is sent later, when its terminal has opened: call this before, and
  * what it returns once the command is sent. Until then `block` is the current step; if the reader
- * picks another one meanwhile, that one stays. If the block is no longer shown by then, because of
- * another document or an edit, the step after it is still recorded.
+ * picks another one meanwhile, that one stays. By then the block may be another element, if its
+ * document was left and shown again, or not be shown; the step after it is recorded all the same.
+ *
+ * With `move` false the focus is not moved, unless it is on the block's own Run, where Enter would
+ * run it again: put there by coming back to the document, or by turning step mode on.
  */
 export function planAdvance(block: HTMLElement): (move: boolean) => void {
   const all = allBlocks();
@@ -306,8 +309,15 @@ export function planAdvance(block: HTMLElement): (move: boolean) => void {
   markStep(block);
   return (move) => {
     if ((current.get(scope) ?? id) !== id) return;
-    if (block.isConnected) advanceStep(block, move);
-    else setCurrent(scope, nextId);
+    const shown = block.isConnected ? block : allBlocks().find((b) => scopeOf(b) === scope && idOf(b) === id);
+    if (!shown) {
+      setCurrent(scope, nextId);
+      return;
+    }
+    const button = shown.querySelector<HTMLElement>('.btn-run');
+    const isOnRun = () => on && button !== null && document.activeElement === button;
+    advanceStep(shown, move || isOnRun());
+    if (isOnRun()) button?.blur(); // nothing after it to go to
   };
 }
 

@@ -69,6 +69,25 @@ describe('planAdvance', () => {
     expect(active).toBe(blocks[1].button);
   });
 
+  it.each([true, false])('goes on from the block as it is shown now, with the focus if that is on its Run (%s)', (onRun) => {
+    const advance = planAdvance(el(0));
+    blocks[0].isConnected = false; // another document was shown, and this one again
+    blocks = [block('1'), block('2')];
+    active = onRun ? blocks[0].button : 'elsewhere';
+    advance(false); // the focus is not where it was
+    expect(getCurrentStep(DOC)).toBe('2');
+    expect(active).toBe(onRun ? blocks[1].button : 'elsewhere');
+  });
+
+  it('leaves no focus on the Run of the last block, where Enter would run it again', () => {
+    blocks = [block('1')];
+    const advance = planAdvance(el(0));
+    active = blocks[0].button;
+    advance(false);
+    expect(getCurrentStep(DOC)).toBeNull();
+    expect(active).toBeNull();
+  });
+
   it('leaves a step picked meanwhile as it is', () => {
     blocks = [block('1'), block('2'), block('3')];
     const advance = planAdvance(el(0));

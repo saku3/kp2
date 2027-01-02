@@ -59,8 +59,7 @@ export class Sender {
     const state = t?.state() ?? 'starting'; // not mounted yet
     if (state === 'closed') return false;
     if (t && state === 'ready') {
-      this.deliver(t, request, true, []);
-      return true;
+      return this.deliver(t, request, true, []);
     }
     this.waiting = { request, focused: this.env.focused(), typed: [] };
     this.env.setOpening(request.by);
@@ -101,12 +100,17 @@ export class Sender {
     return null;
   }
 
-  private deliver(t: TerminalHandle, { text, run, onSent }: SendRequest, focusKept: boolean, typed: string[]): void {
+  /** False if it could not be sent. */
+  private deliver(t: TerminalHandle, { text, run, onSent }: SendRequest, focusKept: boolean, typed: string[]): boolean {
     const id = run ? nextRunId++ : null;
     const tracked = id !== null && t.markRun(id); // before sending, so the mark is on the prompt the command is typed after
-    t.send(text);
+    if (!t.send(text)) {
+      t.note('not sent: the terminal is disconnected');
+      return false;
+    }
     if (typed.length > 0) t.send(typed.join(''));
     if (focusKept) t.focus();
     onSent({ id: tracked ? id : null, focusKept });
+    return true;
   }
 }

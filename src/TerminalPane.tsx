@@ -8,10 +8,10 @@ import { MAIN } from './term-target';
 import { TerminalClient, type TerminalStatus } from './terminal';
 
 export interface TerminalHandle {
-  /** Whether there is a shell to send to. While `starting`, wait for onSettled; once `closed`, `send` drops the text. */
+  /** Whether there is a shell to send to. While `starting`, wait for onSettled; once `closed`, nothing can be sent. */
   state(): 'starting' | 'ready' | 'closed';
-  /** Write text to the PTY as if typed. */
-  send(text: string): void;
+  /** Write text to the PTY as if typed. False if it was not sent: the connection may be going while `state` is still `ready`. */
+  send(text: string): boolean;
   focus(): void;
   /** Show a line from kp2 itself, not from the shell. */
   note(text: string): void;

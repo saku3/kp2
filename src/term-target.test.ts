@@ -15,6 +15,7 @@ describe('parseTarget', () => {
     ['bash {1,3} {term=observe}', 'observe'],
     ['bash {term=main}', 'main'],
     ['bash {title="a term" term=observe}', 'observe'],
+    ['bash {"a term", term=observe}', 'observe'],
   ])('%j goes to %j', (info, term) => {
     expect(parseTarget(info)).toEqual({ term });
   });
@@ -43,6 +44,12 @@ describe('parseTarget', () => {
     'bash {{1,3} term=observe}',
     'bash {{term=observe}}',
     'bash {title={{NAME}} term=observe',
+    'bash {term="observe"2}',
+    'bash {term="{{HOST}}"-logs}',
+    'bash {term=""main}',
+    "bash {term='a'b}",
+    'bash {title="x"term=observe}',
+    'bash title="x"term=observe',
   ])('%j is an error, not the main terminal', (info) => {
     expect(parseTarget(info)).toHaveProperty('error');
   });

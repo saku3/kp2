@@ -14,7 +14,8 @@ function terminal(name: string, state: ReturnType<TerminalHandle['state']>, trac
   const handle = {
     current: state,
     state: () => handle.current,
-    send: (text: string) => void log.push(`${name}<${text}`),
+    connected: true,
+    send: (text: string) => handle.connected && log.push(`${name}<${text}`) > 0,
     focus: () => void (focused = name),
     note: (text: string) => void log.push(`${name}: ${text}`),
     markRun: (id: number) => tracks && marks.push(id) > 0,
@@ -46,6 +47,15 @@ describe('a terminal that is ready', () => {
     expect(focusKept).toBe(true);
     expect(sender.runOutput(id)).toBe('main output');
     expect(sender.typed('main', 'x')).toBe(false); // typing goes straight to the shell
+  });
+
+  it('does not take the request if the connection is going, before it is known to be closed', () => {
+    terminal('main', 'ready').connected = false;
+    const r = request('main', 'ls\n');
+    expect(sender.send(r)).toBe(false);
+    expect(log).toEqual(['main: not sent: the terminal is disconnected']);
+    expect(r.onSent).not.toHaveBeenCalled();
+    expect(focused).toBe('button');
   });
 
   it('gives no id for an Insert, or a Run that cannot be marked', () => {
@@ -124,6 +134,19 @@ describe('a terminal that is opening', () => {
     expect(r.onSent).not.toHaveBeenCalled();
     expect(opening).toBeNull();
     expect(sender.send(r)).toBe(false); // until it is reconnected
+  });
+
+  it('reports nothing as sent if the connection is going by then', () => {
+    const t = terminal('observe', 'starting');
+    const r = request('observe', 'watch\n');
+    sender.send(r);
+    sender.typed('observe', 'x');
+    t.connected = false;
+    sender.settled('observe', true);
+    expect(log).toEqual(['observe: not sent: the terminal is disconnected']);
+    expect(r.onSent).not.toHaveBeenCalled();
+    expect(focused).toBe('button');
+    expect(opening).toBeNull();
   });
 
   it('can be closed, which drops the request', () => {

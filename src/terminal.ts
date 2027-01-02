@@ -90,14 +90,15 @@ export class TerminalClient {
     };
   }
 
-  /** Send raw input to the PTY (what the user would have typed). */
-  sendInput(data: string | Uint8Array): void {
-    if (this.socket?.readyState !== WebSocket.OPEN) return;
+  /** Send raw input to the PTY (what the user would have typed). False if it is not connected, also while it is closing. */
+  sendInput(data: string | Uint8Array): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
     const body = typeof data === 'string' ? this.encoder.encode(data) : data;
     const frame = new Uint8Array(body.length + 1);
     frame[0] = ClientCmd.Input.charCodeAt(0);
     frame.set(body, 1);
     this.socket.send(frame);
+    return true;
   }
 
   close(): void {

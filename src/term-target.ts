@@ -7,8 +7,8 @@ export type Target = { term: string } | { error: string };
 
 const QUOTED = /(^|[\s={,])(?:"[^"]*"|'[^']*')/g;
 // A `term` attribute, well written or not. Outside braces it is one only with a value: the word alone may be any text.
-const IN_BRACES = /(?:^|[\s,{}])term(?![\w-])[^\s,]*/gi;
-const OUTSIDE = /(?:^|[\s,}])term\s*[=:]/i;
+const IN_BRACES = /(?:^|[\s,{}"])term(?![\w-])[^\s,]*/gi;
+const OUTSIDE = /(?:^|[\s,}"])term\s*[=:]/i;
 const VALID = /^[\s,]*term=([A-Za-z0-9_-]{1,24})$/;
 
 /** What each outermost {...} holds, with any braces inside it, and the text around them, with a } for each. */
@@ -31,8 +31,8 @@ function splitBraces(text: string): { groups: { inside: string; closed: boolean 
  * error and not the main terminal: the command would run in a shell the author did not mean.
  */
 export function parseTarget(info: string): Target {
-  // Without quoted text, such as a title. A quoted name is left empty by this, which is an error.
-  const text = info.replace(QUOTED, '$1');
+  // Without what is in quotes, such as a title. The quotes stay, so a name with any is an error.
+  const text = info.replace(QUOTED, '$1""');
   const { groups, outside } = splitBraces(text);
   const found: string[] = [];
   let malformed = OUTSIDE.test(outside);

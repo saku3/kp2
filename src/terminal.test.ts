@@ -58,3 +58,15 @@ it('offers what is typed from before it is connected until it is closed', () => 
   type('c');
   expect(onTyped).toHaveBeenCalledTimes(2);
 });
+
+it('tells whether input was sent', () => {
+  const client = new TerminalClient(term, { wsUrl: 'ws://test', focus: () => false });
+  expect(client.sendInput('a')).toBe(false);
+  void client.connect();
+  expect(client.sendInput('a')).toBe(false);
+  socket.open();
+  expect(client.sendInput('a')).toBe(true);
+  socket.readyState = 2; // closing: the server has ended it, and onclose is still to come
+  expect(client.sendInput('a')).toBe(false);
+  expect(socket.sent).toHaveLength(2); // the size, and one input
+});
