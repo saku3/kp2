@@ -22,6 +22,7 @@ test('a command in a terminal of its own goes on while others run, until the ter
       return (await ticks()) - now;
     })
     .toBe(0);
+  await kp2.expectRanOnly('A');
 });
 
 test('Copy output is on the blocks that were run, with their own output', async ({ kp2 }) => {
@@ -38,10 +39,15 @@ test('Copy output is on the blocks that were run, with their own output', async 
   await expect(copy).toHaveCount(0);
   await kp2.runButton('echo three').click();
   await expect(copy).toHaveCount(1);
+  await expect(kp2.terminal('observe')).toContainText('three$');
+  const copied = async (text: string) => {
+    await kp2.block(text).getByRole('button', { name: 'Copy output' }).click();
+    await expect(kp2.button('Copied')).toBeVisible();
+    return kp2.page.evaluate(() => navigator.clipboard.readText());
+  };
+  expect(await copied('echo three')).toBe('$ echo three\nthree');
   await kp2.link('A').click();
-  await kp2.block('echo one').getByRole('button', { name: 'Copy output' }).click();
-  await expect(kp2.button('Copied')).toBeVisible();
-  expect(await kp2.page.evaluate(() => navigator.clipboard.readText())).toBe('$ echo one; echo two\none\ntwo');
+  expect(await copied('echo one')).toBe('$ echo one; echo two\none\ntwo');
 });
 
 test('a block whose term cannot be read is sent nowhere', async ({ kp2 }) => {
@@ -53,7 +59,7 @@ test('a block whose term cannot be read is sent nowhere', async ({ kp2 }) => {
     await kp2.block(`bad${i}`).locator('pre').dblclick(); // runs a block that can be
   }
   await kp2.runButton('echo A').click();
-  await kp2.expectRan('A');
+  await kp2.expectRanOnly('A');
 });
 
 test('a command is not taken as sent when the connection is closing', async ({ kp2 }) => {

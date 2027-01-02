@@ -17,7 +17,7 @@ test('commands run once, in the order they were asked for', async ({ kp2 }) => {
   await kp2.expectRan('A');
   await expect(kp2.runButton('echo A')).toHaveText('Run');
   await kp2.runButton('echo B').click();
-  await kp2.expectRan('A', 'B');
+  await kp2.expectRanOnly('A', 'B');
 });
 
 test('a dry run cannot be started, in which the command would be sent', async ({ kp2 }) => {
@@ -34,6 +34,7 @@ test('a dry run cannot be started, in which the command would be sent', async ({
   await expect(kp2.runButton('echo B')).toBeFocused();
   await dryRun.click();
   await expect(dryRun).toHaveAttribute('aria-pressed', 'true');
+  await kp2.expectRanOnly('A');
 });
 
 test('a step picked meanwhile is the one Enter runs', async ({ kp2 }) => {
@@ -48,7 +49,7 @@ test('a step picked meanwhile is the one Enter runs', async ({ kp2 }) => {
   await expect(kp2.runButton('echo A')).toHaveText('Run');
   await kp2.expectStep('echo C');
   await kp2.page.keyboard.press('Enter');
-  await kp2.expectRan('A', 'C');
+  await kp2.expectRanOnly('A', 'C');
 });
 
 test('going to another document and back does not run the command again', async ({ kp2 }) => {
@@ -65,7 +66,7 @@ test('going to another document and back does not run the command again', async 
   await kp2.expectRan('A');
   await kp2.expectStep('echo B');
   await kp2.page.keyboard.press('Enter');
-  await kp2.expectRan('A', 'B');
+  await kp2.expectRanOnly('A', 'B');
 });
 
 test('turning step mode on does not run the command again', async ({ kp2 }) => {
@@ -79,7 +80,7 @@ test('turning step mode on does not run the command again', async ({ kp2 }) => {
   await kp2.expectRan('A');
   await kp2.expectStep('echo B');
   await kp2.page.keyboard.press('Enter');
-  await kp2.expectRan('A', 'B');
+  await kp2.expectRanOnly('A', 'B');
 });
 
 test('what is typed before the terminal is connected goes after the command', async ({ kp2 }) => {
@@ -91,5 +92,5 @@ test('what is typed before the terminal is connected goes after the command', as
   await kp2.page.keyboard.type('-then >> ran');
   await kp2.page.keyboard.press('Enter');
   terminals.release();
-  await kp2.expectRan('first-then');
+  await kp2.expectRanOnly('first-then');
 });

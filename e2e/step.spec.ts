@@ -23,6 +23,5 @@ test('a step that cannot be run is kept when its document is shown again', async
   await kp2.nextFrame(); // the focus is moved then
   await kp2.expectStep('echo four');
   await kp2.page.keyboard.press('Enter');
-  await kp2.page.waitForTimeout(500);
-  expect(await kp2.ran()).toEqual(['one', 'two', 'three']);
+  await kp2.expectRanOnly('one', 'two', 'three');
 });

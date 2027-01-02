@@ -1,5 +1,5 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -56,8 +56,23 @@ export class Kp2 {
     return readFile(join(this.workspace, name), 'utf8').catch(() => '');
   }
 
+  /** The shells have run these by now. One of them may still come again: end the test with `expectRanOnly`. */
   async expectRan(...names: string[]): Promise<void> {
     await expect.poll(() => this.ran()).toEqual(names);
+  }
+
+  /** The shells ran these and nothing else, now that each open terminal is done with all it was sent. Moves the focus. */
+  async expectRanOnly(...names: string[]): Promise<void> {
+    await this.nextFrame();
+    const terminals = await this.page.getByRole('group', { name: /^Terminal / }).all();
+    expect(terminals.length).toBeGreaterThan(0);
+    for (const [i, terminal] of terminals.entries()) {
+      await terminal.locator('.xterm-screen').click();
+      await this.page.keyboard.type(`echo done >> done${i}`); // runs after what the shell still has to do
+      await this.page.keyboard.press('Enter');
+    }
+    for (const i of terminals.keys()) await expect.poll(() => this.read(`done${i}`)).toBe('done\n');
+    expect(await this.ran()).toEqual(names);
   }
 
   terminal(name: string): Locator {
@@ -100,33 +115,67 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+/**
+ * Start kp2 on a free port. Another program can take the port before kp2 does; only then it is
+ * started again, on another one.
+ */
+async function startKp2(args: string[], env: NodeJS.ProcessEnv): Promise<{ server: ChildProcess; url: string }> {
+  for (let attempt = 1; ; attempt++) {
+    const port = await freePort();
+    const server = spawn(BINARY, ['--port', String(port), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let log = '';
+    const started = await new Promise<boolean>((resolve, reject) => {
+      const timer = setTimeout(() => server.kill(), 10_000);
+      const end = (then: () => void) => {
+        clearTimeout(timer);
+        then();
+      };
+      // kp2 says so once the port is its own. An answer on the port could be from another kp2.
+      const read = (data: Buffer) => {
+        log += data;
+        if (log.includes('kp2 on http://')) end(() => resolve(true));
+      };
+      server.stdout.on('data', read);
+      server.stderr.on('data', read);
+      server.on('error', (e) => end(() => reject(e)));
+      server.on('close', () => end(() => resolve(false)));
+    });
+    if (started) {
+      server.stderr.pipe(process.stderr);
+      return { server, url: `http://127.0.0.1:${port}` };
+    }
+    if (attempt === 5 || !/cannot bind .*in use/.test(log)) throw new Error(`kp2 did not start:\n${log}`);
+  }
+}
+
 export const test = base.extend<{ kp2: Kp2 }>({
   kp2: async ({ page }, use) => {
     const dir = await realpath(await mkdtemp(join(tmpdir(), 'kp2-e2e-')));
-    const [docs, workspace] = [join(dir, 'docs'), join(dir, 'workspace')];
-    await mkdir(docs);
-    await mkdir(workspace);
-    const port = await freePort();
-    const url = `http://127.0.0.1:${port}`;
-    const token = randomBytes(16).toString('hex');
-    const server = spawn(BINARY, ['--port', String(port), '--docs', docs, '--workspace', workspace, '--no-editor'], {
-      env: { PATH: process.env.PATH, HOME: dir, KP2_CONFIG_DIR: dir, KP2_TOKEN: token, SHELL: join(import.meta.dirname, 'shell.sh') },
-      stdio: ['ignore', 'ignore', 'inherit'],
-    });
-    const exited = once(server, 'exit');
     try {
-      await expect(async () => {
-        expect(server.exitCode).toBeNull();
+      const [docs, workspace] = [join(dir, 'docs'), join(dir, 'workspace')];
+      await mkdir(docs);
+      await mkdir(workspace);
+      const token = randomBytes(16).toString('hex');
+      const { server, url } = await startKp2(['--docs', docs, '--workspace', workspace, '--no-editor'], {
+        PATH: process.env.PATH,
+        HOME: dir,
+        KP2_CONFIG_DIR: dir,
+        KP2_TOKEN: token,
+        SHELL: join(import.meta.dirname, 'shell.sh'),
+      });
+      const exited = once(server, 'exit');
+      try {
         await page.goto(`${url}/auth`);
-      }).toPass({ timeout: 10_000 });
-      await page.getByLabel('Access token').fill(token);
-      await page.keyboard.press('Enter');
-      await page.waitForURL((u) => u.pathname === '/');
-      await use(new Kp2(page, url, docs, workspace));
+        await page.getByLabel('Access token').fill(token);
+        await page.keyboard.press('Enter');
+        await page.waitForURL((u) => u.pathname === '/');
+        await use(new Kp2(page, url, docs, workspace));
+      } finally {
+        await page.close(); // ends its shells
+        server.kill();
+        await exited;
+      }
     } finally {
-      await page.close(); // ends its shells
-      server.kill();
-      await exited;
       await rm(dir, { recursive: true, force: true });
     }
   },
