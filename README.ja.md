@@ -64,7 +64,17 @@ npm test
 cargo test --manifest-path server/Cargo.toml
 ```
 
+```bash
+npm run test:e2e
+```
+
 `npm test` は [Vitest](https://vitest.dev/) でフロントエンドのテスト (`src/*.test.ts`) を実行します。Node.js 22.12 以上が必要です。対象は、diff や GitHub の permalink の解釈など、ブラウザなしで動く関数です。
+
+`npm run test:e2e` は kp2 をビルドし、[Playwright](https://playwright.dev/) で `e2e/` のテストを実行します。本物のブラウザ、サーバー、シェルを使い、コマンドの二重実行のように、組み合わせて初めて現れる問題を調べます。テストごとに専用の kp2 とフォルダを用意し、シェルが実際に実行した内容を確かめます。Rust が必要で、ブラウザは最初に一度だけインストールします。
+
+```bash
+npx playwright install --only-shell chromium
+```
 
 ### 単一バイナリで動かす
 
@@ -348,4 +358,5 @@ src/EditorToggle.tsx      ヘッダーの Editor ボタン
 src/SplitPane.tsx         エディタ / ターミナルの上下分割 (ドラッグで比率変更)
 src/drag.ts               境界のドラッグの追跡
 src/App.tsx               2 ペインレイアウト
+e2e/                      ブラウザを使うテスト。テストごとに専用の kp2 を起動する (kp2.ts)
 ```
