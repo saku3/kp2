@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { readingScroll, sidewaysScroll } from './reading';
+import { isOpening } from './terminals';
 
 // Step mode: after a Run, keyboard focus moves to the next runnable code block, so Enter runs the
 // runbook one block at a time. While that block is out of view, Enter scrolls towards it instead
@@ -66,6 +67,8 @@ let dryRun: { stepsBefore: Map<string, string>; done: Map<string, Set<string>> }
 
 export function setDryRun(value: boolean): void {
   if (value === (dryRun !== null)) return;
+  // A command that waits for its terminal would be sent during the dry run, and its step kept as not run.
+  if (value && isOpening()) return;
   if (value) {
     dryRun = { stepsBefore: new Map(current), done: new Map() };
   } else {
@@ -160,17 +163,16 @@ export function markStep(block: HTMLElement): void {
 /**
  * Make a runnable block the current step and put keyboard focus on it: on its Run button, or,
  * while a `{{NAME}}` in it is still empty (Run is disabled), on that placeholder, so Enter opens
- * it. Scrolls the block to the middle (a tall one to its start), unless `scroll` is false. Returns false if there was
- * nothing to focus.
+ * it. Scrolls the block to the middle (a tall one to its start), unless `scroll` is false. Returns
+ * false if there was nothing to focus.
  */
 export function focusStep(block: HTMLElement | null | undefined, scroll = true): boolean {
   if (!block) return false;
   markStep(block);
   const target = block.querySelector<HTMLElement>('.btn-run:not(:disabled)') ?? block.querySelector<HTMLElement>('.var-empty');
-  if (!target) return false;
-  target.focus({ preventScroll: true });
+  target?.focus({ preventScroll: true });
   if (scroll) scrollToMiddle(block);
-  return true;
+  return !!target;
 }
 
 // The smooth scroll in progress. An Enter pressed during it completes it and does nothing else, even
@@ -291,7 +293,8 @@ export function advanceStep(block: HTMLElement, move = true): void {
 
 /**
  * advanceStep for a command that is sent later, when its terminal has opened: call this before, and
- * what it returns once the command is sent. If the block is no longer shown by then, because of
+ * what it returns once the command is sent. Until then `block` is the current step; if the reader
+ * picks another one meanwhile, that one stays. If the block is no longer shown by then, because of
  * another document or an edit, the step after it is still recorded.
  */
 export function planAdvance(block: HTMLElement): (move: boolean) => void {
@@ -300,15 +303,22 @@ export function planAdvance(block: HTMLElement): (move: boolean) => void {
   const scope = scopeOf(block);
   const id = idOf(block);
   const nextId = next ? idOf(next) : null;
+  markStep(block);
   return (move) => {
+    if ((current.get(scope) ?? id) !== id) return;
     if (block.isConnected) advanceStep(block, move);
-    else if ((current.get(scope) ?? id) === id) setCurrent(scope, nextId);
+    else setCurrent(scope, nextId);
   };
 }
 
-/** Go back to the current step of the shown document. False when there is none. */
+/**
+ * Go back to the current step of the shown document. False only when there is none: one that cannot
+ * be focused, as its Run is disabled, is still where the reader is.
+ */
 export function focusCurrentStep(): boolean {
-  return focusStep(currentBlock());
+  const block = currentBlock();
+  focusStep(block);
+  return block !== undefined;
 }
 
 /**

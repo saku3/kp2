@@ -46,16 +46,19 @@ export class TerminalClient {
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
 
+    // From before it is connected: what is typed after a command that waits is kept to go after it.
+    // Anything else is dropped until then; the size is sent on connect.
+    this.disposables.push(
+      this.term.onData((data) => {
+        if (!this.opts.onTyped?.(data)) this.sendInput(data);
+      }),
+      this.term.onBinary((data) => this.sendInput(Uint8Array.from(data, (c) => c.charCodeAt(0)))),
+      this.term.onResize(({ cols, rows }) => this.sendResize(cols, rows)),
+    );
+
     socket.onopen = () => {
       socket.send(JSON.stringify({ columns: this.term.cols, rows: this.term.rows }));
       this.opts.onStatus?.('open');
-      this.disposables.push(
-        this.term.onData((data) => {
-          if (!this.opts.onTyped?.(data)) this.sendInput(data);
-        }),
-        this.term.onBinary((data) => this.sendInput(Uint8Array.from(data, (c) => c.charCodeAt(0)))),
-        this.term.onResize(({ cols, rows }) => this.sendResize(cols, rows)),
-      );
       if (this.opts.focus()) this.term.focus();
     };
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { advanceStep, forgetAllSteps, getCurrentStep, planAdvance, setStepMode } from './step';
+import { advanceStep, focusCurrentStep, focusStep, forgetAllSteps, getCurrentStep, isDryRun, planAdvance, setDryRun, setStepMode } from './step';
+import { setOpening } from './terminals';
 
 // The test setup has no DOM: just enough of the rendered blocks of one document.
 const DOC = JSON.stringify(['notes', 'a.md']);
@@ -63,9 +64,25 @@ describe('advanceStep', () => {
 describe('planAdvance', () => {
   it('goes on only when called', () => {
     const advance = planAdvance(el(0));
-    expect(getCurrentStep(DOC)).toBeNull();
+    expect(getCurrentStep(DOC)).toBe('1'); // what is being run
     advance(true);
     expect(active).toBe(blocks[1].button);
+  });
+
+  it('leaves a step picked meanwhile as it is', () => {
+    blocks = [block('1'), block('2'), block('3')];
+    const advance = planAdvance(el(0));
+    focusStep(el(2));
+    advance(false);
+    expect(getCurrentStep(DOC)).toBe('3');
+    expect(active).toBe(blocks[2].button);
+  });
+
+  it('goes on if the steps were forgotten meanwhile, as when another terminal is closed', () => {
+    const advance = planAdvance(el(0));
+    forgetAllSteps();
+    advance(true);
+    expect(getCurrentStep(DOC)).toBe('2');
   });
 
   it('records the next step for a block that is no longer shown, without touching what is', () => {
@@ -75,5 +92,26 @@ describe('planAdvance', () => {
     advance(true);
     expect(getCurrentStep(DOC)).toBe('2');
     expect(active).not.toBe(blocks[0].button);
+  });
+});
+
+describe('focusCurrentStep', () => {
+  it('tells a step that cannot be focused from no step', () => {
+    expect(focusCurrentStep()).toBe(false);
+    focusStep(el(2)); // its Run is disabled
+    expect(focusCurrentStep()).toBe(true);
+    expect(getCurrentStep(DOC)).toBe('3');
+  });
+});
+
+describe('setDryRun', () => {
+  it('does not start while a command waits for its terminal, which would be sent in the dry run', () => {
+    setOpening('1');
+    setDryRun(true);
+    expect(isDryRun()).toBe(false);
+    setOpening(null);
+    setDryRun(true);
+    expect(isDryRun()).toBe(true);
+    setDryRun(false);
   });
 });

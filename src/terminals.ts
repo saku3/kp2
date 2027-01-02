@@ -45,6 +45,9 @@ export function setOpening(by: string | null): void {
   listeners.forEach((l) => l());
 }
 
+/** Whether a command waits for its terminal to open. */
+export const isOpening = () => opening !== null;
+
 export function useOpening(): string | null {
   return useSyncExternalStore(subscribe, () => opening);
 }
