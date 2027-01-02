@@ -64,7 +64,17 @@ npm test
 cargo test --manifest-path server/Cargo.toml
 ```
 
+```bash
+npm run test:e2e
+```
+
 `npm test` runs the frontend tests (`src/*.test.ts`) with [Vitest](https://vitest.dev/), which needs Node.js 22.12 or later. They cover the functions that work without a browser, such as reading a diff or a GitHub permalink.
+
+`npm run test:e2e` builds kp2 and runs the tests in `e2e/` with [Playwright](https://playwright.dev/): a real browser, the real server and real shells, for what only shows when they work together, such as a command that runs twice. Each test has a kp2 and folders of its own, and checks what the shells ran. It needs Rust, and a browser to be installed once:
+
+```bash
+npx playwright install --only-shell chromium
+```
 
 ### Running the single binary
 
@@ -348,4 +358,5 @@ src/EditorToggle.tsx      The Editor button in the header
 src/SplitPane.tsx         Vertical editor / terminal split (drag to change the ratio)
 src/drag.ts               Following the drag of a divider
 src/App.tsx               Two-pane layout
+e2e/                      Tests in a browser, with a kp2 of their own (kp2.ts)
 ```
