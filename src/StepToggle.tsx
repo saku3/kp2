@@ -1,4 +1,6 @@
+import { flushSync } from 'react-dom';
 import { focusCurrentStep, focusFirstVisibleStep, setDryRun, setStepMode, syncStep, useCurrentStep, useDryRun, useStepMode } from './step';
+import { useOpening } from './terminals';
 
 const StepIcon = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -14,6 +16,7 @@ const StepIcon = () => (
 export function StepToggle({ scope }: { scope: string }) {
   const on = useStepMode();
   const dryRun = useDryRun();
+  const opening = useOpening() !== null;
   const hasCurrent = useCurrentStep(scope) !== null;
   return (
     <>
@@ -34,14 +37,22 @@ export function StepToggle({ scope }: { scope: string }) {
         <button
           type="button"
           className={`header-toggle dry-run-toggle${dryRun ? ' is-on' : ''}`}
+          // While a terminal opens it cannot be switched (see setDryRun), nor take the focus, which
+          // the Run that waits may have to move on.
+          aria-disabled={opening}
+          onMouseDown={(e) => {
+            if (opening) e.preventDefault();
+          }}
           onClick={() => {
-            setDryRun(!dryRun);
+            if (opening) return;
+            // Rendered before the focus is moved: a dry run can go through blocks that cannot be run.
+            flushSync(() => setDryRun(!dryRun));
             // Off: back to the step from before the dry run, unless its block is gone by now.
             if (dryRun) syncStep(scope);
             else if (!focusCurrentStep()) focusFirstVisibleStep();
           }}
           aria-pressed={dryRun}
-          title={dryRun ? 'Turn off dry run: Run sends commands again, from the step before the dry run' : 'Dry run: go through the steps without sending anything to the terminal'}
+          title={opening ? 'Wait for the terminal to open' : dryRun ? 'Turn off dry run: Run sends commands again, from the step before the dry run' : 'Dry run: go through the steps without sending anything to the terminal'}
         >
           Dry run
         </button>

@@ -15,6 +15,11 @@ export interface TerminalClientOptions {
   wsUrl: string;
   onStatus?: (status: TerminalStatus) => void;
   onTitle?: (title: string) => void;
+  onOutput?: () => void;
+  /** Whether to take the keyboard focus, asked once connected. */
+  focus: () => boolean;
+  /** Offered what is typed; true if it is not to be sent now. */
+  onTyped?: (data: string) => boolean;
 }
 
 export class TerminalClient {
@@ -41,15 +46,20 @@ export class TerminalClient {
     socket.binaryType = 'arraybuffer';
     this.socket = socket;
 
+    // From before it is connected: what is typed after a command that waits is kept to go after it.
+    // Anything else is dropped until then; the size is sent on connect.
+    this.disposables.push(
+      this.term.onData((data) => {
+        if (!this.opts.onTyped?.(data)) this.sendInput(data);
+      }),
+      this.term.onBinary((data) => this.sendInput(Uint8Array.from(data, (c) => c.charCodeAt(0)))),
+      this.term.onResize(({ cols, rows }) => this.sendResize(cols, rows)),
+    );
+
     socket.onopen = () => {
       socket.send(JSON.stringify({ columns: this.term.cols, rows: this.term.rows }));
       this.opts.onStatus?.('open');
-      this.disposables.push(
-        this.term.onData((data) => this.sendInput(data)),
-        this.term.onBinary((data) => this.sendInput(Uint8Array.from(data, (c) => c.charCodeAt(0)))),
-        this.term.onResize(({ cols, rows }) => this.sendResize(cols, rows)),
-      );
-      this.term.focus();
+      if (this.opts.focus()) this.term.focus();
     };
 
     socket.onmessage = (ev: MessageEvent<ArrayBuffer>) => {
@@ -59,6 +69,7 @@ export class TerminalClient {
       switch (cmd) {
         case ServerCmd.Output:
           this.writeOutput(payload);
+          this.opts.onOutput?.();
           break;
         case ServerCmd.Title:
           this.opts.onTitle?.(this.decoder.decode(payload));
@@ -79,18 +90,15 @@ export class TerminalClient {
     };
   }
 
-  /** Send raw input to the PTY (what the user would have typed). */
-  sendInput(data: string | Uint8Array): void {
-    if (this.socket?.readyState !== WebSocket.OPEN) return;
+  /** Send raw input to the PTY (what the user would have typed). False if it is not connected, also while it is closing. */
+  sendInput(data: string | Uint8Array): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
     const body = typeof data === 'string' ? this.encoder.encode(data) : data;
     const frame = new Uint8Array(body.length + 1);
     frame[0] = ClientCmd.Input.charCodeAt(0);
     frame.set(body, 1);
     this.socket.send(frame);
-  }
-
-  get isOpen(): boolean {
-    return this.socket?.readyState === WebSocket.OPEN;
+    return true;
   }
 
   close(): void {

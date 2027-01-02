@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { readingScroll, sidewaysScroll } from './reading';
+import { isOpening } from './terminals';
 
 // Step mode: after a Run, keyboard focus moves to the next runnable code block, so Enter runs the
 // runbook one block at a time. While that block is out of view, Enter scrolls towards it instead
@@ -66,6 +67,8 @@ let dryRun: { stepsBefore: Map<string, string>; done: Map<string, Set<string>> }
 
 export function setDryRun(value: boolean): void {
   if (value === (dryRun !== null)) return;
+  // A command that waits for its terminal would be sent during the dry run, and its step kept as not run.
+  if (value && isOpening()) return;
   if (value) {
     dryRun = { stepsBefore: new Map(current), done: new Map() };
   } else {
@@ -110,7 +113,7 @@ export function useDryRunDone(scope: string, id: string | undefined): boolean {
   );
 }
 
-/** Forget the current step of every document: they all run in the one terminal, whose shell is new. */
+/** Forget the current step of every document: a terminal they may have run in has a new shell, or is closed. */
 export function forgetAllSteps(): void {
   current.clear();
   dryRun?.stepsBefore.clear();
@@ -160,17 +163,16 @@ export function markStep(block: HTMLElement): void {
 /**
  * Make a runnable block the current step and put keyboard focus on it: on its Run button, or,
  * while a `{{NAME}}` in it is still empty (Run is disabled), on that placeholder, so Enter opens
- * it. Scrolls the block to the middle (a tall one to its start), unless `scroll` is false. Returns false if there was
- * nothing to focus.
+ * it. Scrolls the block to the middle (a tall one to its start), unless `scroll` is false. Returns
+ * false if there was nothing to focus.
  */
 export function focusStep(block: HTMLElement | null | undefined, scroll = true): boolean {
   if (!block) return false;
   markStep(block);
   const target = block.querySelector<HTMLElement>('.btn-run:not(:disabled)') ?? block.querySelector<HTMLElement>('.var-empty');
-  if (!target) return false;
-  target.focus({ preventScroll: true });
+  target?.focus({ preventScroll: true });
   if (scroll) scrollToMiddle(block);
-  return true;
+  return !!target;
 }
 
 // The smooth scroll in progress. An Enter pressed during it completes it and does nothing else, even
@@ -270,23 +272,63 @@ function nextDocLink(block: HTMLElement): HTMLElement | undefined {
  * After the last block, step mode puts focus on the link to the next document instead, so Enter
  * opens it, and there on its first block (see App). It waits for that Enter rather than opening
  * the document itself: the output of the last command is still to be read.
+ *
+ * With `move` false, only the current step changes: nothing is scrolled or focused.
  */
-export function advanceStep(block: HTMLElement): void {
+export function advanceStep(block: HTMLElement, move = true): void {
   const all = allBlocks();
   const next = all[all.indexOf(block) + 1];
-  if (on) scrollPast(block);
+  const go = on && move;
+  if (go) scrollPast(block);
   if (next) {
-    if (on) focusStep(next, false);
-    else markStep(next);
+    // The next block may have nothing to focus, if it cannot be run. Then not on this one either,
+    // where Enter would run it again.
+    if (!go) markStep(next);
+    else if (!focusStep(next, false) && block.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     return;
   }
   setCurrent(scopeOf(block), null);
-  if (on) nextDocLink(block)?.focus({ preventScroll: true });
+  if (go) nextDocLink(block)?.focus({ preventScroll: true });
 }
 
-/** Go back to the current step of the shown document. False when there is none. */
+/**
+ * advanceStep for a command that is sent later, when its terminal has opened: call this before, and
+ * what it returns once the command is sent. Until then `block` is the current step; if the reader
+ * picks another one meanwhile, that one stays. By then the block may be another element, if its
+ * document was left and shown again, or not be shown; the step after it is recorded all the same.
+ *
+ * With `move` false the focus is not moved, unless it is on the block's own Run, where Enter would
+ * run it again: put there by coming back to the document, or by turning step mode on.
+ */
+export function planAdvance(block: HTMLElement): (move: boolean) => void {
+  const all = allBlocks();
+  const next = all[all.indexOf(block) + 1];
+  const scope = scopeOf(block);
+  const id = idOf(block);
+  const nextId = next ? idOf(next) : null;
+  markStep(block);
+  return (move) => {
+    if ((current.get(scope) ?? id) !== id) return;
+    const shown = block.isConnected ? block : allBlocks().find((b) => scopeOf(b) === scope && idOf(b) === id);
+    if (!shown) {
+      setCurrent(scope, nextId);
+      return;
+    }
+    const button = shown.querySelector<HTMLElement>('.btn-run');
+    const isOnRun = () => on && button !== null && document.activeElement === button;
+    advanceStep(shown, move || isOnRun());
+    if (isOnRun()) button?.blur(); // nothing after it to go to
+  };
+}
+
+/**
+ * Go back to the current step of the shown document. False only when there is none: one that cannot
+ * be focused, as its Run is disabled, is still where the reader is.
+ */
 export function focusCurrentStep(): boolean {
-  return focusStep(currentBlock());
+  const block = currentBlock();
+  focusStep(block);
+  return block !== undefined;
 }
 
 /**

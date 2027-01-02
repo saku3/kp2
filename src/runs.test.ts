@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { forgetAllRuns, forgetMissingRuns, getLatestRun, setLatestRun, syncRuns } from './runs';
+import { awaitRun, forgetAllRuns, forgetMissingRuns, getLatestRun, hasRuns, setAwaitedRun, setLatestRun, syncRuns } from './runs';
 
 const A = JSON.stringify(['notes', 'a.md']);
 const B = JSON.stringify(['other', 'b.md']);
@@ -45,5 +45,29 @@ describe('latest Run of a block', () => {
     expect(getLatestRun(A, 'a1')).toBeNull();
     expect(getLatestRun(A2, 'a1')).toBe(2);
     expect(getLatestRun(B, 'b1')).toBe(3); // another folder
+  });
+});
+
+describe('Run that waits for its terminal', () => {
+  it('is the latest Run of its block once sent', () => {
+    awaitRun(A, 'a1');
+    expect(getLatestRun(A, 'a1')).toBeNull();
+    expect(hasRuns(A)).toBe(true); // so its document is read when it changes
+    syncRuns(A, new Set(['a1']));
+    forgetMissingRuns('notes', ['a.md']);
+    setAwaitedRun(1);
+    expect(getLatestRun(A, 'a1')).toBe(1);
+  });
+
+  it.each([
+    ['its block', () => syncRuns(A, new Set(['other']))],
+    ['its document', () => forgetMissingRuns('notes', ['b.md'])],
+    ['its folder', () => forgetAllRuns()],
+  ])('is not kept when %s went meanwhile', (_, forget) => {
+    awaitRun(A, 'a1');
+    forget();
+    setAwaitedRun(1);
+    expect(getLatestRun(A, 'a1')).toBeNull();
+    expect(hasRuns(A)).toBe(false);
   });
 });

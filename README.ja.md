@@ -277,6 +277,25 @@ code-server のユーザーデータは `~/.local/share/kp2/code-server` (また
 - ウィンドウ/ペインのサイズ変更に追従して PTY を resize します
 - 接続が切れた場合はターミナル上部の **Reconnect** で再接続できます
 
+### 複数のターミナル
+
+片方のターミナルで観察しながら、もう片方でコマンドを動かすには、コードブロックの言語の後ろにターミナルの名前を書きます。
+
+````markdown
+```bash {term=observe}
+watch -n1 'lsns -t pid'
+```
+````
+
+- このブロックの **Run** と **Insert** は `observe` というターミナルに送られ、ブロックには `→ observe` と表示されます。初めて使うときに下に開きます。手順書を開いただけでは何も開きません。`term` の無いブロックは、これまでどおり元のターミナル (`main`) に送られます
+- ターミナルはそれぞれ別のシェルで、ワークスペースで始まります。片方のディレクトリや変数は、もう片方からは見えません
+- 別の手順書に移っても開いたままで、同じ名前なら同じシェルに送られます。ページを読み直すとすべて終わります
+- **×** で閉じると、シェルと、その中で動いているものも終わります。`main` は閉じられません。高さは境界をドラッグして変えられます
+- 開けるのは `main` を含めて 4 つまでです。5 つ目に送るブロックは、どれかを閉じるまで実行できません
+- 名前に使えるのは英数字と `-` と `_` で、24 文字までです。読み取れない `term` があると、別のターミナルには送らず、理由を表示して **Run** と **Insert** を押せなくします
+- ターミナルが開くまで (ふつうは 1 秒未満)、ほかのブロックは実行できません。コマンドは必ず押した順に動きます。その間はブロックに **Opening…** と表示され、Step モードはコマンドを送ってから次へ進みます
+- kp2 0.3.0 以前は `term` を無視し、すべてを 1 つのターミナルに送ります。`watch` のようなコマンドの後では、次のコマンドがその入力になってしまいます
+
 ## セキュリティ
 
 このツールはローカルマシン上で任意のコマンドを実行できます。
@@ -305,7 +324,13 @@ server/                   Rust backend (単一バイナリ kp2)
   src/events.rs           server-sent events (/api/events)
 vite.config.ts            dev server の localhost bind と kp2 へのプロキシ
 src/terminal.ts           ターミナルプロトコルの WebSocket クライアント (入力、出力、resize、フロー制御)
-src/TerminalPane.tsx      xterm.js + fit addon + resize/copy/paste
+src/TerminalPane.tsx      ターミナル 1 つ分: xterm.js + fit addon + resize/copy/paste
+src/TerminalStack.tsx     すべてのターミナルを縦に並べ、名前で送り先を選ぶ
+src/sender.ts             ターミナルの準備ができてから、順番にコマンドを送る
+src/shares.ts             ターミナルの高さの配分
+src/terminals.ts          開いているターミナルの一覧
+src/term-target.ts        コードブロックの {term=name} の読み取り
+src/settle.ts             新しいシェルが入力を受け付けるまで待つ
 src/Guide.tsx             Markdown レンダリングと Copy / Insert / Run、リンク処理
 src/github.ts             GitHub の permalink の解釈と該当行の取得
 src/GithubSnippet.tsx     GitHub の permalink が指すコードの表示
@@ -321,5 +346,6 @@ src/DocsPicker.tsx        ヘッダーのフォルダ / 手順書セレクタと
 src/editor.ts             エディタの稼働状態、表示のオン / オフ、vscode: リンクの解釈
 src/EditorToggle.tsx      ヘッダーの Editor ボタン
 src/SplitPane.tsx         エディタ / ターミナルの上下分割 (ドラッグで比率変更)
+src/drag.ts               境界のドラッグの追跡
 src/App.tsx               2 ペインレイアウト
 ```
